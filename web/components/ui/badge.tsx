@@ -9,7 +9,7 @@ const TONES: Record<Tone, string> = {
   danger: "bg-danger-soft text-danger ring-danger/25",
   info: "bg-info-soft text-info ring-info/25",
   neutral: "bg-muted text-muted-foreground ring-border",
-  primary: "bg-primary/10 text-primary ring-primary/25",
+  primary: "bg-primary-soft text-primary ring-primary/25",
 };
 
 export function Badge({

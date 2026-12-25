@@ -48,7 +48,7 @@ export function AppHeader() {
           className={cn(
             "rounded-md px-3 py-2 text-sm font-medium transition-colors",
             vertical && "py-3 text-base",
-            active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            active ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
           )}
         >
           {l.label}
@@ -72,7 +72,7 @@ export function AppHeader() {
               </Button>
             </Dialog.Trigger>
             <Dialog.Portal>
-              <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+              <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay" />
               <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex w-72 flex-col gap-2 border-l bg-card p-4 shadow-xl">
                 <div className="mb-2 flex items-center justify-between">
                   <Dialog.Title asChild>

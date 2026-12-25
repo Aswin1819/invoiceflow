@@ -57,7 +57,7 @@ export default function FieldsTable({ fields, activeKey, onHover, onSave, readOn
               key={f.name}
               id={key}
               className={cn(
-                activeKey === key && "bg-primary/10",
+                activeKey === key && "bg-primary-soft",
                 f.needs_review && activeKey !== key && "bg-warning-soft/50",
               )}
               onMouseEnter={() => onHover(key)}
@@ -98,7 +98,7 @@ export default function FieldsTable({ fields, activeKey, onHover, onSave, readOn
               <Td>
                 <ConfidenceBar value={f.confidence} />
               </Td>
-              <Td className="min-w-48">
+              <Td className="min-w-44">
                 <Chips items={f.reasons} />
               </Td>
               <Td className="text-right whitespace-nowrap">

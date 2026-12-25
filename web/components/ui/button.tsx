@@ -4,20 +4,20 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] duration-(--duration-fast) ease-in-out disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary: "bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover",
-        secondary: "border border-input bg-card text-foreground shadow-sm hover:bg-muted",
-        danger: "bg-danger text-white shadow-sm hover:opacity-90 dark:text-background",
+        primary: "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover active:shadow-none",
+        secondary: "border bg-card text-foreground shadow-xs hover:bg-muted active:shadow-none",
+        danger: "bg-danger text-danger-foreground shadow-xs hover:bg-danger-hover active:shadow-none",
         ghost: "text-foreground hover:bg-muted",
         link: "h-auto px-0 text-primary underline-offset-4 hover:underline",
       },
       size: {
-        sm: "h-8 px-3",
-        md: "h-10 px-4",
-        icon: "size-10",
+        sm: "h-(--control-height-sm) px-3",
+        md: "h-(--control-height) px-4",
+        icon: "size-(--control-height)",
       },
     },
     defaultVariants: { variant: "secondary", size: "md" },

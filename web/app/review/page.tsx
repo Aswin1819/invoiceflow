@@ -1,6 +1,7 @@
 "use client";
-import { ArrowRight, PartyPopper } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-header";
 import { StatusBadge } from "@/components/ui/badge";
@@ -24,6 +25,7 @@ function reasons(d: DocumentSummary): string[] {
 }
 
 export default function ReviewPage() {
+  const router = useRouter();
   const [docs, setDocs] = useState<DocumentSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,7 +60,7 @@ export default function ReviewPage() {
               )
             ) : docs.length === 0 ? (
               <EmptyState
-                icon={PartyPopper}
+                icon={CircleCheck}
                 title="Nothing to review"
                 action={
                   <Button asChild variant="secondary">
@@ -85,7 +87,7 @@ export default function ReviewPage() {
                 </thead>
                 <tbody>
                   {docs.map((d) => (
-                    <Tr key={d.id} className="hover:bg-muted/60">
+                    <Tr key={d.id} interactive onClick={() => router.push(`/documents/${d.id}`)}>
                       <Td>
                         <ConfidenceBar value={d.min_confidence} />
                       </Td>

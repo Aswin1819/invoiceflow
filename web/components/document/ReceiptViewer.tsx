@@ -55,7 +55,7 @@ export default function ReceiptViewer({ src, width, height, highlights, activeKe
             aria-label={`${hl.label}, ${Math.round(hl.confidence * 100)}% confidence`}
             title={`${hl.label} (${Math.round(hl.confidence * 100)}%)`}
             className={cn(
-              "absolute cursor-pointer rounded-sm border-2 transition-shadow",
+              "absolute cursor-pointer rounded-sm border-2 transition-shadow duration-(--duration-base)",
               BOX[confidenceBand(hl.confidence)],
               active && "z-10 ring-4 ring-primary/60",
             )}

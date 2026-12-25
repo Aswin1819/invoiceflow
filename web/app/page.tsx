@@ -174,11 +174,7 @@ export default function Dashboard() {
                 </thead>
                 <tbody>
                   {docs.map((d) => (
-                    <Tr
-                      key={d.id}
-                      className="cursor-pointer hover:bg-muted/60"
-                      onClick={() => router.push(`/documents/${d.id}`)}
-                    >
+                    <Tr key={d.id} interactive onClick={() => router.push(`/documents/${d.id}`)}>
                       <Td>
                         <Link
                           href={`/documents/${d.id}`}
@@ -228,7 +224,7 @@ type StatTileProps = {
 
 function StatTile({ icon: Icon, label, value, hint, href }: StatTileProps) {
   const body = (
-    <Card className={href ? "h-full transition-colors hover:border-primary/50" : "h-full"}>
+    <Card className={href ? "h-full transition-colors duration-(--duration-fast) hover:border-primary/50" : "h-full"}>
       <CardBody className="p-4 sm:p-5">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Icon className="size-4 text-primary" aria-hidden />

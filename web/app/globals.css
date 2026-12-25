@@ -4,91 +4,164 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens. Shared portfolio system: slate neutrals, Inter, semantic colours
- * (success green, warning amber, danger red, info blue). This project's accent: emerald.
- * Values are HSL channels so they can take an alpha: hsl(var(--primary) / 0.1).
+ * Design tokens in three layers (primitive -> semantic -> component).
+ * Shared portfolio system: slate neutrals, Inter, semantic colours (success green,
+ * warning amber, danger red, info blue), light and dark, WCAG AA. Accent: emerald.
+ *
+ * Components use only semantic utilities (bg-primary, text-muted-foreground) and
+ * component tokens (h-(--control-height)); never a palette colour or a hex value.
+ * Contrast of every text pair is >= 4.5:1 and of rings and control borders >= 3:1
+ * in both themes (checked numerically from these OKLCH values).
  */
+
+/* Layer 1, primitives: Tailwind's OKLCH palette, emitted even when no utility uses them. */
+@theme static {
+  --color-white: #fff;
+  --color-slate-50: oklch(98.4% 0.003 247.858);
+  --color-slate-100: oklch(96.8% 0.007 247.896);
+  --color-slate-200: oklch(92.9% 0.013 255.508);
+  --color-slate-300: oklch(86.9% 0.022 252.894);
+  --color-slate-400: oklch(70.4% 0.04 256.788);
+  --color-slate-500: oklch(55.4% 0.046 257.417);
+  --color-slate-600: oklch(44.6% 0.043 257.281);
+  --color-slate-700: oklch(37.2% 0.044 257.287);
+  --color-slate-800: oklch(27.9% 0.041 260.031);
+  --color-slate-900: oklch(20.8% 0.042 265.755);
+  --color-slate-950: oklch(12.9% 0.042 264.695);
+  --color-emerald-50: oklch(97.9% 0.021 166.113);
+  --color-emerald-400: oklch(76.5% 0.177 163.223);
+  --color-emerald-500: oklch(69.6% 0.17 162.48);
+  --color-emerald-700: oklch(50.8% 0.118 165.612);
+  --color-emerald-800: oklch(43.2% 0.095 166.913);
+  --color-emerald-950: oklch(26.2% 0.051 172.552);
+  --color-green-50: oklch(98.2% 0.018 155.826);
+  --color-green-400: oklch(79.2% 0.209 151.711);
+  --color-green-700: oklch(52.7% 0.154 150.069);
+  --color-green-950: oklch(26.6% 0.065 152.934);
+  --color-amber-50: oklch(98.7% 0.022 95.277);
+  --color-amber-400: oklch(82.8% 0.189 84.429);
+  --color-amber-700: oklch(55.5% 0.163 48.998);
+  --color-amber-950: oklch(27.9% 0.077 45.635);
+  --color-red-50: oklch(97.1% 0.013 17.38);
+  --color-red-300: oklch(80.8% 0.114 19.571);
+  --color-red-400: oklch(70.4% 0.191 22.216);
+  --color-red-700: oklch(50.5% 0.213 27.518);
+  --color-red-800: oklch(44.4% 0.177 26.899);
+  --color-red-950: oklch(25.8% 0.092 26.042);
+  --color-blue-50: oklch(97% 0.014 254.604);
+  --color-blue-400: oklch(70.7% 0.165 254.624);
+  --color-blue-700: oklch(48.8% 0.243 264.376);
+  --color-blue-950: oklch(28.2% 0.091 267.935);
+}
+
+/* Layer 2, semantic: what a colour is for. Dark mode swaps only this layer. */
 :root {
-  --background: 210 40% 98%;
-  --foreground: 222 47% 11%;
-  --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
-  --muted: 210 40% 96%;
-  --muted-foreground: 215 19% 35%;
-  --border: 214 32% 91%;
-  --input: 214 32% 85%;
-  --ring: 163 94% 24%;
+  --background: var(--color-slate-50);
+  --foreground: var(--color-slate-900);
+  --card: var(--color-white);
+  --card-foreground: var(--color-slate-900);
+  --muted: var(--color-slate-100);
+  --muted-foreground: var(--color-slate-600); /* 6.9:1 on muted */
+  --border: var(--color-slate-200); /* decorative dividers */
+  --input: var(--color-slate-500); /* control boundary: 4.8:1 on white (WCAG 1.4.11) */
+  --ring: var(--color-emerald-700);
 
-  --primary: 163 94% 24%; /* emerald-700: 5.6:1 with white text */
-  --primary-hover: 163 88% 20%; /* emerald-800 */
-  --primary-foreground: 0 0% 100%;
+  --primary: var(--color-emerald-700); /* white text 5.4:1 */
+  --primary-hover: var(--color-emerald-800);
+  --primary-foreground: var(--color-white);
+  --primary-soft: var(--color-emerald-50);
 
-  --success: 142 72% 26%;
-  --success-soft: 141 79% 93%;
-  --warning: 32 95% 34%;
-  --warning-soft: 48 100% 92%;
-  --danger: 0 72% 45%;
-  --danger-soft: 0 86% 95%;
-  --info: 221 83% 48%;
-  --info-soft: 214 95% 94%;
+  --success: var(--color-green-700);
+  --success-soft: var(--color-green-50);
+  --warning: var(--color-amber-700);
+  --warning-soft: var(--color-amber-50);
+  --danger: var(--color-red-700);
+  --danger-hover: var(--color-red-800);
+  --danger-foreground: var(--color-white);
+  --danger-soft: var(--color-red-50);
+  --info: var(--color-blue-700);
+  --info-soft: var(--color-blue-50);
 
-  --radius: 0.625rem;
+  --overlay: oklch(12.9% 0.042 264.695 / 0.5); /* slate-950 at 50% */
 }
 
 .dark {
-  --background: 222 47% 7%;
-  --foreground: 210 40% 96%;
-  --card: 222 40% 11%;
-  --card-foreground: 210 40% 96%;
-  --muted: 217 33% 16%;
-  --muted-foreground: 215 20% 70%;
-  --border: 217 30% 21%;
-  --input: 217 28% 30%;
-  --ring: 158 64% 52%;
+  --background: var(--color-slate-950);
+  --foreground: var(--color-slate-100);
+  --card: var(--color-slate-900);
+  --card-foreground: var(--color-slate-100);
+  --muted: var(--color-slate-800);
+  --muted-foreground: var(--color-slate-400); /* 5.6:1 on muted */
+  --border: var(--color-slate-800);
+  --input: var(--color-slate-500); /* 3.7:1 on the dark card */
+  --ring: var(--color-emerald-400);
 
-  --primary: 158 64% 45%; /* emerald-500, AA on dark surfaces */
-  --primary-hover: 158 64% 52%;
-  --primary-foreground: 222 47% 7%;
+  --primary: var(--color-emerald-500); /* dark text 8.2:1 */
+  --primary-hover: var(--color-emerald-400);
+  --primary-foreground: var(--color-slate-950);
+  --primary-soft: var(--color-emerald-950);
 
-  --success: 142 69% 58%;
-  --success-soft: 143 64% 14%;
-  --warning: 43 96% 56%;
-  --warning-soft: 32 81% 14%;
-  --danger: 0 91% 71%;
-  --danger-soft: 0 63% 16%;
-  --info: 213 94% 68%;
-  --info-soft: 221 60% 18%;
+  --success: var(--color-green-400);
+  --success-soft: var(--color-green-950);
+  --warning: var(--color-amber-400);
+  --warning-soft: var(--color-amber-950);
+  --danger: var(--color-red-400);
+  --danger-hover: var(--color-red-300);
+  --danger-foreground: var(--color-slate-950);
+  --danger-soft: var(--color-red-950);
+  --info: var(--color-blue-400);
+  --info-soft: var(--color-blue-950);
+
+  --overlay: oklch(0% 0 0 / 0.6);
 }
 
+/* Layer 3, component: sizes and behaviour shared by one kind of component. */
+:root {
+  --radius: 0.625rem;
+  --control-height: 2.5rem; /* 40px buttons and inputs */
+  --control-height-sm: 2rem; /* 32px: above the 24px WCAG 2.2 target minimum */
+  --control-radius: calc(var(--radius) - 2px);
+  --card-radius: calc(var(--radius) + 4px);
+  --card-padding: 1.5rem;
+  --table-row-hover: var(--muted);
+  --duration-fast: 150ms; /* colour, border, background */
+  --duration-base: 200ms; /* shadow, transform */
+}
+
+/* Expose the semantic layer to Tailwind utilities (bg-primary, text-muted-foreground...). */
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
 
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
-  --color-primary: hsl(var(--primary));
-  --color-primary-hover: hsl(var(--primary-hover));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-success: hsl(var(--success));
-  --color-success-soft: hsl(var(--success-soft));
-  --color-warning: hsl(var(--warning));
-  --color-warning-soft: hsl(var(--warning-soft));
-  --color-danger: hsl(var(--danger));
-  --color-danger-soft: hsl(var(--danger-soft));
-  --color-info: hsl(var(--info));
-  --color-info-soft: hsl(var(--info-soft));
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-overlay: var(--overlay);
 
   --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-md: var(--control-radius);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: var(--card-radius);
 }
 
 @layer base {
@@ -103,9 +176,29 @@
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
+    font-feature-settings: "cv11"; /* Inter's single-storey a: easier to scan in dense tables */
+  }
+  /* Tailwind v4 resets buttons to the default cursor; anything clickable shows a pointer. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
   }
   /* One visible focus style for every interactive element (WCAG 2.4.7). */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* Respect the OS "reduce motion" setting: no pulsing skeletons, spinners or transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

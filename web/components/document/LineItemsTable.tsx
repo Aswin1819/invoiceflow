@@ -125,7 +125,7 @@ export default function LineItemsTable({ items, currency, activeKey, onHover, on
                 key={li.idx}
                 id={key}
                 className={cn(
-                  activeKey === key && "bg-primary/10",
+                  activeKey === key && "bg-primary-soft",
                   li.needs_review && activeKey !== key && "bg-warning-soft/50",
                 )}
                 onMouseEnter={() => onHover(key)}

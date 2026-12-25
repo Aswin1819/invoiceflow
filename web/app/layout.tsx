@@ -11,8 +11,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
+    // Browser UI colour must be a literal; these mirror --background (slate-50 / slate-950).
     { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b1120" },
+    { media: "(prefers-color-scheme: dark)", color: "#020617" },
   ],
 };
 

@@ -340,7 +340,7 @@ function BackLink() {
   return (
     <Link
       href="/"
-      className="inline-flex items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground"
+      className="-mx-2 inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-muted hover:text-foreground"
     >
       <ArrowLeft className="size-4" aria-hidden /> Dashboard
     </Link>
