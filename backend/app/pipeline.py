@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from .config import Settings
 from .extraction.llm import ExtractionError, LLMClient
 from .extraction.schema import HEADER_FIELDS, Extraction
-from .extraction.validate import CheckedField, CheckedLine, check, finalize, reconcile
+from .extraction.validate import CheckedField, CheckedLine, Thresholds, check, finalize, reconcile
 from .matching import InvoiceLine, find_po, three_way_match
 from .models import Correction, Document, Event, ExtractedField, LineItem, PurchaseOrder, utcnow
 from .money import fmt, parse_amount, parse_quantity
@@ -136,7 +136,7 @@ def _extract(doc: Document, svc: Services, ocr: OcrDocument | None, image: bytes
         }
         log(doc, "extraction_failed", str(e)[:500])
 
-    fields, lines, grounded = check(extraction, ocr, svc.settings.review_threshold)
+    fields, lines, grounded = check(extraction, ocr, svc.settings.thresholds)
     if all(f.value is None for f in fields) and not lines:
         for f in fields:
             f.confidence, f.needs_review = 0.0, True
@@ -356,7 +356,7 @@ def correct_line(session: Session, svc: Services, doc: Document, idx: int, chang
     _after_edit(session, svc, doc)
 
 
-def revalidate(doc: Document, threshold: float) -> None:
+def revalidate(doc: Document, threshold: float | Thresholds) -> None:
     """Re-run the arithmetic checks on the current (partly human-corrected) values.
     Corrected items are locked: they count in the sums but are never re-flagged."""
     fields = {
@@ -395,7 +395,7 @@ def revalidate(doc: Document, threshold: float) -> None:
 
 
 def _after_edit(session: Session, svc: Services, doc: Document) -> None:
-    revalidate(doc, svc.settings.review_threshold)
+    revalidate(doc, svc.settings.thresholds)
     if doc.status == "approved":
         doc.status = "needs_review"  # an edit re-opens an approved (not yet exported) invoice
     rematch(session, svc, doc)

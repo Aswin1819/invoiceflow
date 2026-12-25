@@ -49,7 +49,7 @@ from app.extraction.llm import (  # noqa: E402
     resolve_provider,
 )
 from app.extraction.schema import HEADER_FIELDS, Extraction  # noqa: E402
-from app.extraction.validate import check  # noqa: E402
+from app.extraction.validate import Thresholds, check  # noqa: E402
 from app.matching import InvoiceLine, find_po, similarity, three_way_match  # noqa: E402
 from app.ocr import tokens_from_cord  # noqa: E402
 
@@ -94,7 +94,7 @@ def match_lines(pred: list[dict], gold: list[dict]) -> tuple[int, list[tuple[dic
 
 
 def run_system(
-    name: str, docs: list[dict], extract, pos_by_doc: dict, all_pos: list[dict], threshold: float, workers: int
+    name: str, docs: list[dict], extract, pos_by_doc: dict, all_pos: list[dict], threshold: Thresholds, workers: int
 ) -> dict:
     def one(doc: dict) -> dict:
         ocr = tokens_from_cord(doc)
@@ -316,7 +316,7 @@ def write_report(path: Path, results: list[dict], meta: dict) -> None:
         f"- **Dataset:** {meta['dataset']} — {S[0]['documents']} real receipts with human-verified OCR and labels."
     )
     L.append(f"- **LLM system:** {meta['llm_label']}")
-    L.append(f"- **Review threshold:** {meta['threshold']} (fields below it go to a human)")
+    L.append(f"- **Review threshold:** {meta['threshold']} (values below it go to a human)")
     L.append(
         "- **3-way match truth:** POs/goods receipts are *derived* from the receipts with injected discrepancies "
         "(`scripts/derive_pos.py`); the match numbers test our matching logic, not real supplier data.\n"
@@ -445,14 +445,14 @@ def main() -> int:
     cord_dir = docs_dir.parent
 
     results = [
-        run_system("Baseline (OCR + regex)", docs, baseline_extract, pos_by_doc, all_pos, settings.review_threshold, 8),
+        run_system("Baseline (OCR + regex)", docs, baseline_extract, pos_by_doc, all_pos, settings.thresholds, 8),
         run_system(
             f"LLM: {client.model}",
             docs,
             llm_extract_fn(client, cord_dir),
             pos_by_doc,
             all_pos,
-            settings.review_threshold,
+            settings.thresholds,
             args.workers,
         ),
     ]
@@ -469,7 +469,7 @@ def main() -> int:
         "generated": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
         "dataset": "CORD-v2 test split (naver-clova-ix/cord-v2, CC-BY-4.0)",
         "llm_label": label,
-        "threshold": settings.review_threshold,
+        "threshold": settings.thresholds.describe(),
         "warning": warning,
         "model": settings.model,
         "subset": f"first {len(docs)} of the 100 receipts (sorted by id)" if args.limit else None,

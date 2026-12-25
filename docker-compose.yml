@@ -30,6 +30,7 @@ services:
       INVOICEFLOW_MODEL: ${INVOICEFLOW_MODEL:-claude-sonnet-5-6}
       INVOICEFLOW_SEND_IMAGE: ${INVOICEFLOW_SEND_IMAGE:-1}
       INVOICEFLOW_REVIEW_THRESHOLD: ${INVOICEFLOW_REVIEW_THRESHOLD:-0.85}
+      INVOICEFLOW_FIELD_THRESHOLDS: ${INVOICEFLOW_FIELD_THRESHOLDS:-discount=0.95}
       INVOICEFLOW_PRICE_TOLERANCE: ${INVOICEFLOW_PRICE_TOLERANCE:-0.01}
     # INVOICEFLOW_HOST_DATA overrides the host folder (for example when ./data is a link to
     # another drive and Docker cannot follow it).

@@ -1,10 +1,10 @@
 # InvoiceFlow+ evaluation report
 
-_Generated 2026-12-25 04:42 UTC by `evals/run_eval.py`._
+_Generated 2026-12-25 04:53 UTC by `evals/run_eval.py`._
 
 - **Dataset:** CORD-v2 test split (naver-clova-ix/cord-v2, CC-BY-4.0) — 40 real receipts with human-verified OCR and labels.
 - **LLM system:** claude_code:opus (real Claude replies replayed from evals/cache, no calls)
-- **Review threshold:** 0.85 (fields below it go to a human)
+- **Review threshold:** 0.85 (discount 0.95) (values below it go to a human)
 - **3-way match truth:** POs/goods receipts are *derived* from the receipts with injected discrepancies (`scripts/derive_pos.py`); the match numbers test our matching logic, not real supplier data.
 
 - **Subset:** first 40 of the 100 receipts (sorted by id); both columns use the same receipts.
@@ -18,8 +18,8 @@ _Generated 2026-12-25 04:42 UTC by `evals/run_eval.py`._
 | Line-item F1 | 79.6% | 89.3% |
 | Line-item precision / recall | 78.4% / 80.8% | 86.0% / 92.9% |
 | Docs fully correct | 42.5% | 62.5% |
-| Auto-accepted (no human) | 34.1% | 92.2% |
-| **Errors among auto-accepted values** | 6.8% | 6.0% |
+| Auto-accepted (no human) | 34.1% | 87.3% |
+| **Errors among auto-accepted values** | 6.8% | 2.6% |
 | 3-way match outcome accuracy | 56.4% | 82.0% |
 | 3-way match accuracy on gold lines (oracle) | 94.9% | 94.9% |
 | Cost per document | $0.0000 | Claude subscription (no per-call $) |
@@ -37,15 +37,19 @@ _Generated 2026-12-25 04:42 UTC by `evals/run_eval.py`._
   few calls that waited. The API path does not have the CLI start-up cost.
 - **Cost.** Subscription usage, so no per-call dollars: about 2,300 input and 370 output tokens per
   receipt. At API prices for Sonnet 5.6 that would be roughly $0.008 per receipt.
-- **Some "errors" are label gaps.** Of the 7 auto-accepted header values scored wrong, 3 are
-  cases where Claude read a value that the CORD labels leave out: a printed "Disc -100%" line on
-  cord-test-031 and cord-test-033, and a printed `TOTAL 20.000` on cord-test-037 that CORD files
-  under `total_etc`, which `gold_from_gt()` does not map. Three more are convention differences
-  (for example, calling the only printed amount the total when CORD labels it the subtotal).
-  The headline keeps the strict score; read the auto-accepted error rate as an upper bound.
-- **The rest are line items.** 10 auto-accepted line values were wrong, mostly how items with
-  modifiers or repeated names are split. That is the next thing to improve (prompt examples, or a
-  lines-vs-subtotal check that also caps line confidence when it fails).
+- **What still slips through.** 7 of the 268 auto-accepted values are scored wrong: 5 header
+  values and 2 line items. One is a label gap: a printed `TOTAL 20.000` on cord-test-037 that CORD
+  files under `total_etc`, which `gold_from_gt()` does not map. Most of the rest are convention
+  differences (for example, calling the only printed amount the total when CORD labels it the
+  subtotal), where the arithmetic agrees with Claude's reading. The headline keeps the strict
+  score; read the auto-accepted error rate as an upper bound.
+- **How it came down from 6.0%.** The first scoring auto-accepted 92.2% of values with 6.0%
+  wrong. Most of those errors were modifier lines with a zero amount (a sauce or topping under a
+  priced item) that the "lines add up to the subtotal" check had lifted to 0.95, although a zero
+  line adds nothing to the sum, so the check says nothing about it. Such lines are now capped at
+  0.8 and go to review. Discount also has its own, stricter threshold (0.95), which sends the two
+  printed "Disc -100%" lines (cord-test-031 and cord-test-033) to review. Result on the same
+  cached replies: 87.3% auto-accepted, 2.6% wrong. See DECISIONS.md D18.
 
 ## Per-field accuracy (printed fields only)
 

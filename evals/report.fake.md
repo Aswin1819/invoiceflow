@@ -1,10 +1,10 @@
 # InvoiceFlow+ evaluation report
 
-_Generated 2026-12-25 04:42 UTC by `evals/run_eval.py`._
+_Generated 2026-12-25 04:53 UTC by `evals/run_eval.py`._
 
 - **Dataset:** CORD-v2 test split (naver-clova-ix/cord-v2, CC-BY-4.0) — 100 real receipts with human-verified OCR and labels.
 - **LLM system:** fake (offline stand-in: regex baseline + validation; NOT Claude)
-- **Review threshold:** 0.85 (fields below it go to a human)
+- **Review threshold:** 0.85 (discount 0.95) (values below it go to a human)
 - **3-way match truth:** POs/goods receipts are *derived* from the receipts with injected discrepancies (`scripts/derive_pos.py`); the match numbers test our matching logic, not real supplier data.
 
 > ⚠️ No Claude login or ANTHROPIC_API_KEY was available, so the 'LLM' column is the offline FAKE client (the regex baseline passed through the same validation/routing). It proves the pipeline and metrics run end to end; it says nothing about Claude's accuracy. Run `python evals/run_eval.py --llm claude_code` (Claude login) or `--llm anthropic` (API key) for real numbers.
@@ -20,8 +20,8 @@ _Generated 2026-12-25 04:42 UTC by `evals/run_eval.py`._
 | Line-item F1 | 80.4% | 80.4% |
 | Line-item precision / recall | 79.9% / 80.9% | 79.9% / 80.9% |
 | Docs fully correct | 40.0% | 40.0% |
-| Auto-accepted (no human) | 32.0% | 79.4% |
-| **Errors among auto-accepted values** | 3.7% | 5.5% |
+| Auto-accepted (no human) | 32.0% | 79.2% |
+| **Errors among auto-accepted values** | 3.7% | 5.4% |
 | 3-way match outcome accuracy | 59.6% | 59.6% |
 | 3-way match accuracy on gold lines (oracle) | 96.0% | 96.0% |
 | Cost per document | $0.0000 | $0.0000 |

@@ -43,6 +43,18 @@ PRICING_PER_MTOK = {
 }
 
 
+def _parse_thresholds(raw: str) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for part in raw.split(","):
+        if not part.strip():
+            continue
+        name, sep, value = part.partition("=")
+        if not sep:
+            raise ValueError(f"INVOICEFLOW_FIELD_THRESHOLDS: expected name=value, got {part.strip()!r}")
+        out[name.strip()] = float(value)
+    return out
+
+
 @dataclass(frozen=True)
 class Settings:
     # SQLite by default so the app runs with zero infrastructure; docker compose
@@ -63,6 +75,11 @@ class Settings:
     send_image: bool = field(default_factory=lambda: _env("INVOICEFLOW_SEND_IMAGE", "1") == "1")
     # Fields whose calibrated confidence is below this go to a human.
     review_threshold: float = field(default_factory=lambda: float(_env("INVOICEFLOW_REVIEW_THRESHOLD", "0.85")))
+    # Per-field overrides, "name=value" pairs; names are header fields or "line".
+    # Discount is stricter by default: its sign and placement are where readers slip.
+    field_thresholds: dict[str, float] = field(
+        default_factory=lambda: _parse_thresholds(_env("INVOICEFLOW_FIELD_THRESHOLDS", "discount=0.95"))
+    )
     # 3-way match tolerance on unit price (fraction) – 1% is a common AP policy.
     price_tolerance: float = field(default_factory=lambda: float(_env("INVOICEFLOW_PRICE_TOLERANCE", "0.01")))
     data_dir: Path = field(default_factory=lambda: Path(_env("INVOICEFLOW_DATA_DIR", str(ROOT / "data"))))
@@ -76,6 +93,12 @@ class Settings:
             if o.strip()
         )
     )
+
+    @property
+    def thresholds(self):  # -> app.extraction.validate.Thresholds (imported here to keep config a leaf)
+        from .extraction.validate import Thresholds
+
+        return Thresholds(self.review_threshold, self.field_thresholds)
 
     @property
     def anthropic_api_key_set(self) -> bool:

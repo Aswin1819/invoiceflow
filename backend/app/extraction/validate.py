@@ -8,21 +8,52 @@ model's number *checked against evidence we can verify ourselves*:
   2. Arithmetic  – line amounts should sum to the subtotal; subtotal + tax +
                    service - discount should equal the total; qty x unit = amount.
                    A failed check caps the fields involved at 0.7.
-                   A passed check lifts them to at least 0.95 (independent evidence).
+                   A passed check lifts them to at least 0.95 (independent evidence),
+                   except a line with a zero or missing amount: it adds nothing to
+                   the sum, so the sum cannot vouch for it (cap 0.8).
   3. Sanity      – negative or absurd values cap at 0.3.
 
 Every cap adds a human-readable reason, shown in the review UI, so a reviewer
-knows *why* a field is in their queue. Anything below the threshold needs review.
+knows *why* a field is in their queue. Anything below its threshold needs review;
+thresholds can differ per field (see `Thresholds`).
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from ..money import close, fmt, parse_amount, parse_quantity
 from ..ocr import OcrDocument
 from .schema import HEADER_FIELDS, Extraction
+
+LINE = "line"  # the Thresholds key for line items
+UNCONFIRMED_LINE = "amount is zero or missing, so the totals check cannot confirm this line"
+
+
+@dataclass(frozen=True)
+class Thresholds:
+    """Review thresholds: one default, optionally overridden per header field or for
+    line items (key "line"). A value at or above its threshold is auto-accepted."""
+
+    default: float = 0.85
+    per_field: Mapping[str, float] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        unknown = set(self.per_field) - set(HEADER_FIELDS) - {LINE}
+        if unknown:
+            raise ValueError(f"unknown field in review thresholds: {', '.join(sorted(unknown))}")
+        for name, value in {"default": self.default, **self.per_field}.items():
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"review threshold for {name} must be between 0 and 1, got {value}")
+
+    def for_(self, name: str) -> float:
+        return self.per_field.get(name, self.default)
+
+    def describe(self) -> str:
+        extra = ", ".join(f"{k} {v}" for k, v in sorted(self.per_field.items()))
+        return f"{self.default}" + (f" ({extra})" if extra else "")
 
 
 @dataclass
@@ -79,7 +110,7 @@ def _grounded(raw: str | None, source: dict | None) -> bool:
 
 
 def check(
-    extraction: Extraction, doc: OcrDocument | None, threshold: float
+    extraction: Extraction, doc: OcrDocument | None, threshold: float | Thresholds
 ) -> tuple[list[CheckedField], list[CheckedLine], dict]:
     fields: dict[str, CheckedField] = {}
     for name in HEADER_FIELDS:
@@ -137,8 +168,7 @@ def reconcile(fields: dict[str, CheckedField], lines: list[CheckedLine]) -> None
     if line_sum is not None and v["subtotal"] is not None:
         if close(line_sum, v["subtotal"]):
             fields["subtotal"].lift(0.95)
-            for l in lines:
-                l.lift(0.95)
+            _confirm_lines(lines)
         else:
             fields["subtotal"].cap(0.7, f"line items sum to {fmt(line_sum)}, not the subtotal")
             for l in lines:
@@ -146,8 +176,7 @@ def reconcile(fields: dict[str, CheckedField], lines: list[CheckedLine]) -> None
     elif line_sum is not None and v["total"] is not None:
         # No subtotal printed: reconcile lines directly against the total.
         if close(line_sum + extras, v["total"]) or close(line_sum, v["total"]):
-            for l in lines:
-                l.lift(0.95)
+            _confirm_lines(lines)
         else:
             for l in lines:
                 l.cap(0.7, f"line items sum to {fmt(line_sum)}, which does not explain the total")
@@ -168,8 +197,18 @@ def reconcile(fields: dict[str, CheckedField], lines: list[CheckedLine]) -> None
         fields["total"].cap(0.3, "no total found")
 
 
-def finalize(fields, lines, threshold: float) -> None:
-    for f in fields:
-        f.needs_review = f.confidence < threshold and not f.locked
+def _confirm_lines(lines: list[CheckedLine]) -> None:
+    """The line amounts add up: evidence for every line that contributed to the sum."""
     for l in lines:
-        l.needs_review = l.confidence < threshold and not l.locked
+        if l.amount:
+            l.lift(0.95)
+        else:
+            l.cap(0.8, UNCONFIRMED_LINE)
+
+
+def finalize(fields: Iterable[CheckedField], lines: Iterable[CheckedLine], threshold: float | Thresholds) -> None:
+    t = threshold if isinstance(threshold, Thresholds) else Thresholds(threshold)
+    for f in fields:
+        f.needs_review = f.confidence < t.for_(f.name) and not f.locked
+    for l in lines:
+        l.needs_review = l.confidence < t.for_(LINE) and not l.locked
