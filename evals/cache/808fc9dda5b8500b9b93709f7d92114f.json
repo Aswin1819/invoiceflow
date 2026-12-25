@@ -1,0 +1,73 @@
+{
+ "data": {
+  "subtotal": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "tax": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "service_charge": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "discount": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "91000",
+   "confidence": 0.97,
+   "source_token_ids": [
+    9
+   ]
+  },
+  "line_items": [
+   {
+    "description": "J.STB PROMO",
+    "quantity": null,
+    "unit_price": null,
+    "amount": "17500",
+    "confidence": 0.9,
+    "source_token_ids": [
+     0,
+     1,
+     2
+    ]
+   },
+   {
+    "description": "Y.B.BAT",
+    "quantity": null,
+    "unit_price": null,
+    "amount": "46000",
+    "confidence": 0.9,
+    "source_token_ids": [
+     3,
+     4
+    ]
+   },
+   {
+    "description": "Y.BASO PROM",
+    "quantity": null,
+    "unit_price": null,
+    "amount": "27500",
+    "confidence": 0.9,
+    "source_token_ids": [
+     5,
+     6,
+     7
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 2226,
+ "output_tokens": 345,
+ "latency_ms": 19315.629100005026,
+ "billing": "subscription"
+}

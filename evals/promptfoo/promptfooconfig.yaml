@@ -1,0 +1,45 @@
+# promptfoo regression suite for the extraction step.
+#
+# Offline (fake client, the committed fixture receipts) – what CI runs:
+#   cd evals/promptfoo && PROMPTFOO_PYTHON=../../.venv/Scripts/python.exe npx promptfoo@latest eval
+# Real Claude (needs ANTHROPIC_API_KEY; replies are cached to evals/cache):
+#   npx promptfoo@latest eval --providers file://provider.py --var llm=anthropic   (or edit config.llm below)
+# Browse results:  npx promptfoo@latest view
+#
+# Field-level accuracy over all 100 receipts, cost and latency live in
+# evals/run_eval.py; promptfoo gives a per-receipt, per-assertion view and a diff
+# between prompt/model versions.
+description: InvoiceFlow+ receipt extraction (CORD-v2)
+
+prompts:
+  - "{{doc_id}}"  # the provider builds the real prompt from the doc id (see provider.py)
+
+providers:
+  - id: file://provider.py
+    label: invoiceflow-extractor
+    config:
+      llm: fake            # fake | anthropic | replay
+      docs_dir: backend/tests/fixtures/raw/cord/docs
+
+defaultTest:
+  vars:
+    docs_dir: backend/tests/fixtures/raw/cord/docs
+  assert:
+    - type: is-json
+    - type: python
+      value: file://assertions.py:total_correct
+      metric: total
+    - type: python
+      value: file://assertions.py:header_fields
+      metric: header
+    - type: python
+      value: file://assertions.py:line_amounts
+      metric: lines
+    - type: python
+      value: file://assertions.py:cites_evidence
+      metric: citations
+
+tests:
+  - vars: { doc_id: cord-test-034 }
+  - vars: { doc_id: cord-test-063 }
+  - vars: { doc_id: cord-test-091 }

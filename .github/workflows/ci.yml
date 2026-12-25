@@ -1,0 +1,88 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install ruff==0.17.8
+      - run: ruff check .
+      - run: ruff format --check .
+
+  backend-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: ci }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U ci" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements.txt }
+      - run: pip install -r backend/requirements.txt
+      - name: pytest (SQLite)
+        run: pytest
+        working-directory: backend
+      - name: pytest (Postgres)
+        run: pytest
+        working-directory: backend
+        env:
+          INVOICEFLOW_TEST_DATABASE_URL: postgresql+psycopg://ci:ci@localhost:5432/ci
+
+  web-build:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run build
+
+  eval-gate:
+    needs: backend-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements.txt }
+      - run: pip install -r backend/requirements.txt
+      - name: Cache CORD dataset
+        uses: actions/cache@v4
+        with: { path: data/raw, key: cord-v2-test-v1 }
+      - run: python scripts/fetch_data.py
+      - run: python scripts/derive_pos.py
+      # If real Claude replies have been committed to evals/cache (from a local
+      # `--llm claude_code --limit 40` run), re-score that same subset: no key, no spend.
+      # Otherwise gate the offline pipeline.
+      - name: Quality gate
+        run: |
+          if ls evals/cache/*.json >/dev/null 2>&1; then
+            python evals/run_eval.py --llm replay --limit 40 --gate evals/gate.claude.json
+          else
+            python evals/run_eval.py --llm fake --gate evals/gate.json
+          fi
+      - name: promptfoo regression suite (fixtures, informational)
+        continue-on-error: true  # fake client misses some fields by design; the hard gate is above
+        working-directory: evals/promptfoo
+        env: { PROMPTFOO_DISABLE_TELEMETRY: "1", PROMPTFOO_PYTHON: python }
+        run: npx -y promptfoo@0.128.0 eval --no-share -o ../promptfoo-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: |
+            evals/report.md
+            evals/results/
+            evals/promptfoo-results.json

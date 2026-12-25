@@ -1,0 +1,66 @@
+{
+ "data": {
+  "subtotal": {
+   "value": "56,000",
+   "confidence": 0.97,
+   "source_token_ids": [
+    9
+   ]
+  },
+  "tax": {
+   "value": "5,600",
+   "confidence": 0.96,
+   "source_token_ids": [
+    12
+   ]
+  },
+  "service_charge": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "discount": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "61,600",
+   "confidence": 0.97,
+   "source_token_ids": [
+    14
+   ]
+  },
+  "line_items": [
+   {
+    "description": "PKT AYAM",
+    "quantity": null,
+    "unit_price": null,
+    "amount": "33,000",
+    "confidence": 0.9,
+    "source_token_ids": [
+     0,
+     1,
+     2
+    ]
+   },
+   {
+    "description": "GULAI OTAK",
+    "quantity": null,
+    "unit_price": null,
+    "amount": "23,000",
+    "confidence": 0.9,
+    "source_token_ids": [
+     3,
+     4,
+     5
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 2270,
+ "output_tokens": 294,
+ "latency_ms": 12847.595900006127,
+ "billing": "subscription"
+}

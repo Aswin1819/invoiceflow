@@ -1,0 +1,53 @@
+{
+ "data": {
+  "subtotal": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "tax": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "service_charge": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "discount": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "230,000",
+   "confidence": 0.9,
+   "source_token_ids": [
+    7
+   ]
+  },
+  "line_items": [
+   {
+    "description": "BANABERRY FRESH CREAM CAK",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "230,000",
+    "confidence": 0.85,
+    "source_token_ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 2226,
+ "output_tokens": 243,
+ "latency_ms": 9059.656199999154,
+ "billing": "subscription"
+}

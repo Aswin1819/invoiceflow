@@ -1,0 +1,87 @@
+{
+ "data": {
+  "subtotal": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "tax": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "service_charge": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "discount": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "54,000",
+   "confidence": 0.97,
+   "source_token_ids": [
+    18
+   ]
+  },
+  "line_items": [
+   {
+    "description": "TWIST DONUT",
+    "quantity": "2",
+    "unit_price": null,
+    "amount": "18,000",
+    "confidence": 0.93,
+    "source_token_ids": [
+     1,
+     2,
+     3
+    ]
+   },
+   {
+    "description": "BANANA DONUT",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "11,000",
+    "confidence": 0.95,
+    "source_token_ids": [
+     5,
+     6,
+     7
+    ]
+   },
+   {
+    "description": "CREAMCHEESE BREAD",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "13,000",
+    "confidence": 0.95,
+    "source_token_ids": [
+     9,
+     10,
+     11
+    ]
+   },
+   {
+    "description": "FRANKFRUT SAUSAGE ROLL",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "12,000",
+    "confidence": 0.93,
+    "source_token_ids": [
+     13,
+     14,
+     15,
+     16
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 2312,
+ "output_tokens": 429,
+ "latency_ms": 8841.03120000509,
+ "billing": "subscription"
+}

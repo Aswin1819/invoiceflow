@@ -1,0 +1,8 @@
+{
+  "_comment": "CI gate for real Claude replies, re-scored from evals/cache with `run_eval.py --llm replay --limit 40` (no calls, no spend). Floors sit just under the first real run (2026-12-25, claude-opus-5-5 via the Claude Code CLI, 40 receipts): header 98.9%, line F1 89.3%, auto-accepted errors 6.0%, match 82.0%. Latency is not gated: it was measured on a subscription shared by several sessions.",
+  "errors": {"max": 0},
+  "header_accuracy_present": {"min": 0.97},
+  "line_f1": {"min": 0.87},
+  "auto_accepted_error_rate": {"max": 0.065},
+  "match_accuracy": {"min": 0.80}
+}
