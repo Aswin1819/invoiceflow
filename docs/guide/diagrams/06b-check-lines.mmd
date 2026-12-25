@@ -1,0 +1,10 @@
+flowchart LR
+  G([Each invoice line]) --> H{"Matches a PO line?<br/>similarity ≥ 0.5"}
+  H -- no --> N1["not_on_po"]
+  H -- yes --> I{"Unit price<br/>within 1%?"}
+  I -- no --> N2["price_mismatch"]
+  I -- yes --> J{"Invoiced qty ≤ received qty?<br/>goods-receipt line at the<br/>same position"}
+  J -- no --> N3["qty_over_received"]
+  J -- yes --> OK["ok"]
+  N1 & N2 & N3 --> MM(["any line not ok → mismatch"])
+  OK --> MA(["all lines ok → matched"])

@@ -1,0 +1,22 @@
+sequenceDiagram
+  autonumber
+  actor Clerk
+  participant Web as Web app
+  participant Pipe as API + pipeline
+  participant OCR as OCR provider
+  participant LLM as LLM client
+  participant DB as Database
+  Clerk->>Web: upload image / pick sample
+  Web->>Pipe: POST /api/documents
+  Pipe->>Pipe: hash + save file
+  Pipe->>OCR: look up by hash
+  OCR-->>Pipe: tokens, ids, boxes
+  Pipe->>LLM: extract(tokens, image)
+  LLM-->>Pipe: values, confidence, cited ids
+  Pipe->>Pipe: validate: grounding + arithmetic
+  Pipe->>DB: duplicate check
+  Pipe->>DB: find PO, 3-way match
+  Pipe->>Pipe: route to a status
+  Pipe->>DB: save document + events
+  Pipe-->>Web: DocumentDetail JSON
+  Web-->>Clerk: boxes, fields, match panel

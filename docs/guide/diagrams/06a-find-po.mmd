@@ -1,0 +1,7 @@
+flowchart LR
+  A([Invoice lines]) --> B{"PO number typed<br/>by the uploader?"}
+  B -- yes --> C["Use that PO<br/>confidence 1.0"]
+  B -- no --> D["Score every PO:<br/>name similarity per line,<br/>halved if unit price differs > 5%"]
+  D --> E{"Best score ≥ 0.5?"}
+  E -- no --> NP["no_po"]
+  E -- yes --> F["Use the best PO<br/>score = po_number confidence<br/>below 0.8 → review"]

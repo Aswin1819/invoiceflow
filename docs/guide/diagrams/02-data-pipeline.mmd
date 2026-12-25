@@ -1,0 +1,14 @@
+flowchart TB
+  HF(["Hugging Face<br/>CORD-v2 test parquet"]) --> FD["scripts/fetch_data.py"]
+  FD --> IMG[["data/raw/cord/images/*.png"]]
+  FD --> DOCS[["data/raw/cord/docs/*.json<br/>OCR tokens + ground truth"]]
+  DOCS --> DP["scripts/derive_pos.py<br/>seeded by doc id"]
+  DP --> POS[["data/derived/purchase_orders.json<br/>PO + goods receipt + injected scenario"]]
+  POS --> SEED["app/seed.py<br/>loads POs into the DB"]
+  IMG --> APP["The app<br/>ingest a sample or upload"]
+  DOCS --> APP
+  DOCS --> EV["evals/run_eval.py"]
+  POS --> EV
+  EV --> REP[["evals/report.md"]]
+  DOCS --> FIX["scripts/make_test_fixtures.py"]
+  FIX --> TF[["backend/tests/fixtures<br/>3 receipts, committed"]]

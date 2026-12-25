@@ -1,0 +1,13 @@
+flowchart TB
+  D[["100 CORD receipts<br/>+ ground truth"]] --> B["Baseline<br/>OCR + regex"]
+  D --> L["LLM client<br/>claude_code · fake<br/>anthropic · replay"]
+  B --> V["Same validate.check<br/>for both"]
+  L --> V
+  V --> S["Score vs ground truth:<br/>fields · lines · auto-accepted errors"]
+  P[["Derived POs<br/>with known scenario"]] --> MT["3-way match on<br/>extracted lines and on gold lines"]
+  V --> MT
+  S --> R[["report.md + results/*.json"]]
+  MT --> R
+  R --> G{"CI gate<br/>evals/gate.json"}
+  G -- pass --> OK(["build green"])
+  G -- fail --> NO(["build red"])

@@ -1,0 +1,10 @@
+flowchart LR
+  G(["Grounded confidence<br/>per value"]) --> R{"Arithmetic check:<br/>lines = subtotal?<br/>subtotal + tax + service<br/>− discount = total?"}
+  R -- "fails" --> C4["cap 0.7<br/>with the reason"]
+  R -- "passes" --> L["lift to ≥ 0.95<br/>(only if grounding passed)"]
+  R -- "nothing to<br/>check against" --> C5["lines capped 0.8"]
+  C4 --> T{"confidence<br/>< 0.85?"}
+  L --> T
+  C5 --> T
+  T -- yes --> NR["needs_review"]
+  T -- no --> OK["auto-accept"]

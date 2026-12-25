@@ -1,0 +1,9 @@
+flowchart TB
+  S([Document extracted and matched]) --> Q1{"Same file or same<br/>total + line amounts<br/>as an earlier invoice?"}
+  Q1 -- yes --> DUP["duplicate<br/>held for a human"]
+  Q1 -- no --> Q2{"Any field or line<br/>below the review<br/>threshold 0.85?"}
+  Q2 -- yes --> NR["needs_review<br/>fix the data first"]
+  Q2 -- no --> Q3{"3-way match<br/>status?"}
+  Q3 -- "mismatch or no_po" --> EX["exception<br/>business problem"]
+  Q3 -- matched --> AP["approved<br/>straight-through, by 'auto'"]
+  AP --> EXP["exported<br/>to the ERP"]

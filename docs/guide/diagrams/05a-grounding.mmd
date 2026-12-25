@@ -1,0 +1,8 @@
+flowchart LR
+  A["Model's own confidence<br/>for a value"] --> B{"Is it a number?"}
+  B -- no --> C1["cap 0.3"]
+  B -- yes --> D{"Did it cite<br/>OCR tokens?"}
+  D -- no --> C2["cap 0.6<br/>'no citation'"]
+  D -- yes --> E{"Do the cited tokens<br/>contain the digits?"}
+  E -- no --> C3["cap 0.4<br/>'not found in cited text'"]
+  E -- yes --> G(["grounded:<br/>keep model's value"])

@@ -1,0 +1,17 @@
+flowchart TB
+  W["<b>Next.js web app</b> · port 3101<br/>dashboard · upload · review queue · document · exports"]
+  W -- "JSON over HTTP" --> M
+  subgraph API["FastAPI backend · port 8101"]
+    M["<b>main.py</b><br/>HTTP routes"] --> P["<b>pipeline.py</b><br/>ingest · route · review · approve"]
+    P --> O["<b>ocr.py</b><br/>tokens + boxes"]
+    P --> L["<b>extraction/llm.py</b><br/>Claude Code · Anthropic<br/>Fake · Replay"]
+    P --> V["<b>extraction/validate.py</b><br/>calibrated confidence"]
+    P --> X["<b>matching.py</b><br/>3-way match"]
+    M --> E["<b>erp.py</b><br/>export"]
+  end
+  O --> F[["data/raw/cord<br/>real receipts + OCR"]]
+  L -. "default: your login" .-> CC(["Claude Code CLI"])
+  L -. "later: API key" .-> C(["Claude API"])
+  P --> D[("Database<br/>SQLite or Postgres")]
+  G[["data/derived<br/>purchase orders"]] -- "seeded at startup" --> D
+  E --> ERP[("Mock ERP<br/>bills table")]
