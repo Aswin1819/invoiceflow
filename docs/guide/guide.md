@@ -343,6 +343,8 @@ explain. At this size, simple wins.
 ## Run it locally (no Docker)
 
 ```
+git clone https://github.com/Aswin1819/invoiceflow.git
+cd invoiceflow
 python -m venv .venv
 .venv\Scripts\pip install -r backend\requirements.txt
 .venv\Scripts\python scripts\fetch_data.py        # about 220 MB, once

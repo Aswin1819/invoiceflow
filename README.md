@@ -101,6 +101,11 @@ Ports: API **8101**, web **3101**, Postgres **5501**.
 
 Prerequisites: Python 3.11+, Node 20+. Docker is optional.
 
+```powershell
+git clone https://github.com/Aswin1819/invoiceflow.git
+cd invoiceflow
+```
+
 **1. Data (once).** This downloads about 220 MB.
 
 ```powershell
