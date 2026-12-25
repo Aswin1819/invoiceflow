@@ -1,0 +1,23 @@
+# Lint and format settings for all Python in the repo (backend, evals, scripts).
+line-length = 120
+target-version = "py311"
+extend-exclude = ["data", "docs/guide/node_modules", "web"]
+
+[lint]
+select = [
+  "E", "W",  # pycodestyle
+  "F",       # pyflakes: unused imports and names, undefined names
+  "I",       # import order
+  "UP",      # modern syntax for the target Python
+  "B",       # likely bugs (mutable defaults, loop-variable capture, ...)
+]
+ignore = [
+  "E741",  # `l` for "line" is used consistently in the matching code
+  "B008",  # FastAPI's Depends()/File() in argument defaults is the framework's idiom
+]
+
+[lint.isort]
+known-first-party = ["app"]
+
+[format]
+quote-style = "double"

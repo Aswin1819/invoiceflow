@@ -1,0 +1,54 @@
+# InvoiceFlow+: Postgres 5501, API 8101, web 3101 (ports chosen to avoid sibling projects).
+#
+#   python scripts/fetch_data.py && python scripts/derive_pos.py   # once, on the host
+#   docker compose up --build
+#
+# ANTHROPIC_API_KEY is passed through from your shell if set; without it the API
+# runs the offline fake extractor and says so in /api/health.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: invoiceflow
+      POSTGRES_PASSWORD: invoiceflow   # local-only demo credential
+      POSTGRES_DB: invoiceflow
+    ports: ["5501:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invoiceflow"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    environment:
+      DATABASE_URL: postgresql+psycopg://invoiceflow:invoiceflow@db:5432/invoiceflow
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # No Claude Code CLI inside the container, so auto means: API key if set, else fake.
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      INVOICEFLOW_CORS: http://localhost:3101,http://127.0.0.1:3101
+      INVOICEFLOW_MODEL: ${INVOICEFLOW_MODEL:-claude-sonnet-5-6}
+      INVOICEFLOW_SEND_IMAGE: ${INVOICEFLOW_SEND_IMAGE:-1}
+      INVOICEFLOW_REVIEW_THRESHOLD: ${INVOICEFLOW_REVIEW_THRESHOLD:-0.85}
+      INVOICEFLOW_PRICE_TOLERANCE: ${INVOICEFLOW_PRICE_TOLERANCE:-0.01}
+    # INVOICEFLOW_HOST_DATA overrides the host folder (for example when ./data is a link to
+    # another drive and Docker cannot follow it).
+    volumes: ["${INVOICEFLOW_HOST_DATA:-./data}:/app/data"]
+    ports: ["8101:8101"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8101/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
+
+  web:
+    build:
+      context: web
+      args: { NEXT_PUBLIC_API_URL: "http://localhost:8101" }  # the browser calls the API directly
+    ports: ["3101:3101"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:

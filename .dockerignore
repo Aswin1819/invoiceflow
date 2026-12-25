@@ -1,0 +1,12 @@
+# Build context for backend/Dockerfile is the repo root: send only what the image needs.
+.venv
+data
+web
+docs
+evals
+.git
+.github
+**/__pycache__
+**/.pytest_cache
+*.db
+.env

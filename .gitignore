@@ -1,0 +1,37 @@
+# Raw public dataset (re-fetch with scripts/fetch_data.py) and local runtime state
+data/raw/
+data/uploads/
+data/*.db
+# Derived POs are reproducible from the raw data (scripts/derive_pos.py)
+data/derived/
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.log
+.DS_Store
+Thumbs.db
+
+evals/results/
+evals/promptfoo-results.json
+# evals/cache/ (real Claude replies) is meant to be COMMITTED after a live run, so CI can replay it.
+
+web/node_modules/
+web/.next/
+web/*.tsbuildinfo
+docs/guide/node_modules/
+docs/guide/debug.log
+# Intermediate HTML preview written by docs/guide/build.mjs (the PDF is the deliverable)
+docs/guide/guide.html
+web/.npmrc
+docs/guide/.npmrc
+docs/guide/.puppeteerrc.cjs
+scripts/dev-env.ps1
