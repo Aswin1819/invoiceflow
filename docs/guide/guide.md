@@ -288,12 +288,17 @@ and on the right the fields, line items, match panel, timeline and LLM usage. Bo
 positioned as percentages of the image size, so they scale with it. Hovering a row lights up its
 box, and the other way round.
 
-The look comes from a small design system: Tailwind CSS with colour tokens held in CSS variables
-(slate neutrals, an emerald accent, and green, amber, red and blue for success, warning, danger
-and info), shadcn-style components built on Radix primitives, and the Inter font. Light and dark
-mode swap the variables, not the components. Every page has a loading skeleton, an empty state
-that says what to do next, and an error banner with a retry. Text colours were checked against
-WCAG AA contrast (4.5:1 or better).
+The look comes from a small design system in `web/app/globals.css`, in three layers.
+**Primitives** are raw colours from Tailwind's OKLCH palette (slate, emerald, green, amber, red,
+blue). **Semantic** tokens say what a colour is for (`--primary`, `--muted-foreground`,
+`--danger-soft`); dark mode swaps only this layer. **Component** tokens hold sizes and timing
+shared by one kind of component (`--control-height`, `--card-padding`, `--duration-fast`).
+Components use only the last two, never a palette colour or a hex value. On top of that sit
+shadcn-style components built on Radix primitives and the Inter font, with tabular figures so
+amounts line up digit for digit. Every page has a loading skeleton, an empty state that says what
+to do next, and an error banner with a retry. Contrast was computed from the OKLCH values: every
+text pair is 4.5:1 or better, and focus rings and form-field borders 3:1 or better (WCAG 1.4.11),
+in both themes. Motion stops when the OS asks for reduced motion.
 
 # 5. Key decisions and tradeoffs
 

@@ -73,9 +73,12 @@ upload ─► OCR tokens ─► Claude extraction ─► validate ─► duplica
 |---|---|---|
 | ![Dashboard with stats and the document list](docs/images/dashboard.jpg) | ![Match panel showing a price that differs from the PO](docs/images/three-way-match-dark.jpg) | ![Document page on a phone](docs/images/mobile-document.jpg) |
 
-The UI is Next.js with Tailwind CSS design tokens (slate neutrals, emerald accent, semantic
-success / warning / danger / info colours), shadcn-style components on Radix primitives and the
-Inter font. It has light and dark mode, works down to phone width, and meets WCAG AA contrast.
+The UI is Next.js with a three-layer token system in Tailwind CSS (OKLCH palette primitives,
+semantic tokens such as `--primary` and `--danger`, and component tokens for controls, cards and
+motion): slate neutrals, an emerald accent, semantic success / warning / danger / info colours,
+shadcn-style components on Radix primitives, and the Inter font with tabular figures for amounts.
+It has light and dark mode, works down to phone width, honours reduced motion, and meets WCAG AA:
+text at 4.5:1 or better, and focus rings and form-field borders at 3:1 or better in both themes.
 
 ## Architecture
 

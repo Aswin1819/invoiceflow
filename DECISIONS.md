@@ -176,9 +176,25 @@ semantic colours, light and dark mode, WCAG AA), with emerald as this project's 
 | Keep plain CSS | Nothing new to learn | Hand-rolled dark mode and responsive tables; drifts from the shared system | 4/10 |
 
 **Notes:** the light primary is emerald-700, not -600: white text on emerald-600 is only 3.8:1
-(below AA); emerald-700 is 5.6:1. All token pairs were checked numerically. Dark mode follows the
-OS on first visit, then the header toggle (stored in `localStorage`); a tiny inline script sets
-the class before paint so there is no light flash.
+(below AA); emerald-700 is 5.4:1. Dark mode follows the OS on first visit, then the header toggle
+(stored in `localStorage`); a tiny inline script sets the class before paint so there is no light
+flash.
+
+**Revision (design-skill pass):** following the ui-ux-pro-max guidance, the tokens became three
+layers (primitive OKLCH palette, then semantic, then component tokens) instead of one layer of
+HSL channel triplets, which current shadcn treats as legacy. The audit against its accessibility
+rules found and fixed:
+- form-field borders at 1.5:1 (WCAG 1.4.11 asks 3:1 for a control's boundary); now slate-500
+  (4.8:1 light, 3.7:1 dark);
+- no pointer cursor on buttons (Tailwind v4 resets it);
+- no reduced-motion handling;
+- a 20 px back link below the 24 px target minimum;
+- review rows that looked clickable but were not;
+- an emoji-like icon on an empty state.
+
+The palette and fonts the skill's generator proposed (Fira, green on near-black) were not used,
+because the shared portfolio system fixes slate, Inter and emerald. Its style advice for
+enterprise dashboards (minimal, dense, subtle 150-200 ms transitions, tabular figures) was.
 
 ## D17. Review fixes: no-line invoices, stale approvals, uploads, export race (Phase 2)
 
