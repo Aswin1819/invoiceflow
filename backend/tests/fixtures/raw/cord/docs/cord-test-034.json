@@ -1,0 +1,263 @@
+{
+ "doc_id": "cord-test-034",
+ "source": "naver-clova-ix/cord-v2 (test split, CC-BY-4.0)",
+ "image": "images/cord-test-034.png",
+ "width": 320,
+ "height": 624,
+ "tokens": [
+  {
+   "text": "Ash",
+   "bbox": [
+    6,
+    408,
+    26,
+    423
+   ],
+   "row_id": 313473,
+   "category": "menu.nm"
+  },
+  {
+   "text": "Chick",
+   "bbox": [
+    28,
+    408,
+    61,
+    423
+   ],
+   "row_id": 313473,
+   "category": "menu.nm"
+  },
+  {
+   "text": "Sambal",
+   "bbox": [
+    64,
+    408,
+    105,
+    423
+   ],
+   "row_id": 313473,
+   "category": "menu.nm"
+  },
+  {
+   "text": "Matah",
+   "bbox": [
+    107,
+    408,
+    138,
+    424
+   ],
+   "row_id": 313473,
+   "category": "menu.nm"
+  },
+  {
+   "text": "5",
+   "bbox": [
+    153,
+    408,
+    166,
+    423
+   ],
+   "row_id": 313473,
+   "category": "menu.cnt"
+  },
+  {
+   "text": "75.000",
+   "bbox": [
+    250,
+    407,
+    290,
+    422
+   ],
+   "row_id": 313473,
+   "category": "menu.price"
+  },
+  {
+   "text": "Jamur",
+   "bbox": [
+    5,
+    423,
+    35,
+    440
+   ],
+   "row_id": 313474,
+   "category": "menu.nm"
+  },
+  {
+   "text": "Goreng",
+   "bbox": [
+    39,
+    423,
+    80,
+    440
+   ],
+   "row_id": 313474,
+   "category": "menu.nm"
+  },
+  {
+   "text": "2",
+   "bbox": [
+    93,
+    422,
+    104,
+    440
+   ],
+   "row_id": 313474,
+   "category": "menu.cnt"
+  },
+  {
+   "text": "10.000",
+   "bbox": [
+    254,
+    423,
+    291,
+    440
+   ],
+   "row_id": 313474,
+   "category": "menu.price"
+  },
+  {
+   "text": "Subtotal",
+   "bbox": [
+    1,
+    456,
+    55,
+    470
+   ],
+   "row_id": 313475,
+   "category": "sub_total.subtotal_price"
+  },
+  {
+   "text": "85.000",
+   "bbox": [
+    255,
+    456,
+    296,
+    471
+   ],
+   "row_id": 313475,
+   "category": "sub_total.subtotal_price"
+  },
+  {
+   "text": "Pajak",
+   "bbox": [
+    2,
+    470,
+    33,
+    488
+   ],
+   "row_id": 313476,
+   "category": "sub_total.tax_price"
+  },
+  {
+   "text": "(10%)",
+   "bbox": [
+    39,
+    471,
+    72,
+    488
+   ],
+   "row_id": 313476,
+   "category": "sub_total.tax_price"
+  },
+  {
+   "text": "8.500",
+   "bbox": [
+    262,
+    471,
+    295,
+    488
+   ],
+   "row_id": 313476,
+   "category": "sub_total.tax_price"
+  },
+  {
+   "text": "Total",
+   "bbox": [
+    0,
+    505,
+    32,
+    521
+   ],
+   "row_id": 313477,
+   "category": "total.total_price"
+  },
+  {
+   "text": "93.500",
+   "bbox": [
+    257,
+    507,
+    298,
+    524
+   ],
+   "row_id": 313477,
+   "category": "total.total_price"
+  },
+  {
+   "text": "Tunai",
+   "bbox": [
+    -1,
+    538,
+    34,
+    556
+   ],
+   "row_id": 313478,
+   "category": "total.cashprice"
+  },
+  {
+   "text": "100.000",
+   "bbox": [
+    254,
+    543,
+    303,
+    559
+   ],
+   "row_id": 313478,
+   "category": "total.cashprice"
+  },
+  {
+   "text": "Kembali",
+   "bbox": [
+    -1,
+    557,
+    42,
+    574
+   ],
+   "row_id": 313479,
+   "category": "total.changeprice"
+  },
+  {
+   "text": "6.500",
+   "bbox": [
+    265,
+    562,
+    304,
+    576
+   ],
+   "row_id": 313479,
+   "category": "total.changeprice"
+  }
+ ],
+ "gt_parse": {
+  "menu": [
+   {
+    "nm": "Ash Chick Sambal Matah",
+    "cnt": "5",
+    "price": "75.000"
+   },
+   {
+    "nm": "Jamur Goreng",
+    "cnt": "2",
+    "price": "10.000"
+   }
+  ],
+  "sub_total": {
+   "subtotal_price": "85.000",
+   "tax_price": "8.500"
+  },
+  "total": {
+   "total_price": "93.500",
+   "cashprice": "100.000",
+   "changeprice": "6.500"
+  }
+ }
+}

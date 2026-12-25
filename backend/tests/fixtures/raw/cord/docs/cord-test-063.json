@@ -1,0 +1,329 @@
+{
+ "doc_id": "cord-test-063",
+ "source": "naver-clova-ix/cord-v2 (test split, CC-BY-4.0)",
+ "image": "images/cord-test-063.png",
+ "width": 776,
+ "height": 1280,
+ "tokens": [
+  {
+   "text": "Kopi",
+   "bbox": [
+    9,
+    808,
+    72,
+    843
+   ],
+   "row_id": 310095,
+   "category": "menu.nm"
+  },
+  {
+   "text": "Susu",
+   "bbox": [
+    88,
+    808,
+    152,
+    848
+   ],
+   "row_id": 310095,
+   "category": "menu.nm"
+  },
+  {
+   "text": "Kampung.",
+   "bbox": [
+    160,
+    808,
+    288,
+    848
+   ],
+   "row_id": 310095,
+   "category": "menu.nm"
+  },
+  {
+   "text": "x1",
+   "bbox": [
+    456,
+    808,
+    490,
+    848
+   ],
+   "row_id": 310095,
+   "category": "menu.cnt"
+  },
+  {
+   "text": "19.000",
+   "bbox": [
+    656,
+    808,
+    745,
+    848
+   ],
+   "row_id": 310095,
+   "category": "menu.price"
+  },
+  {
+   "text": "Ice",
+   "bbox": [
+    41,
+    846,
+    88,
+    880
+   ],
+   "row_id": 310096,
+   "category": "menu.sub.nm"
+  },
+  {
+   "text": "Kopi",
+   "bbox": [
+    43,
+    888,
+    101,
+    922
+   ],
+   "row_id": 310097,
+   "category": "menu.sub.nm"
+  },
+  {
+   "text": "Susu",
+   "bbox": [
+    120,
+    888,
+    182,
+    920
+   ],
+   "row_id": 310097,
+   "category": "menu.sub.nm"
+  },
+  {
+   "text": "Kampung",
+   "bbox": [
+    192,
+    889,
+    304,
+    925
+   ],
+   "row_id": 310097,
+   "category": "menu.sub.nm"
+  },
+  {
+   "text": "Less",
+   "bbox": [
+    348,
+    889,
+    408,
+    920
+   ],
+   "row_id": 310097,
+   "category": "menu.sub.nm"
+  },
+  {
+   "text": "Ice",
+   "bbox": [
+    424,
+    888,
+    472,
+    920
+   ],
+   "row_id": 310097,
+   "category": "menu.sub.nm"
+  },
+  {
+   "text": "0",
+   "bbox": [
+    529,
+    888,
+    551,
+    920
+   ],
+   "row_id": 310097,
+   "category": "menu.sub.price"
+  },
+  {
+   "text": "Kopi",
+   "bbox": [
+    16,
+    924,
+    73,
+    961
+   ],
+   "row_id": 310098,
+   "category": "menu.nm"
+  },
+  {
+   "text": "Susu",
+   "bbox": [
+    88,
+    928,
+    152,
+    960
+   ],
+   "row_id": 310098,
+   "category": "menu.nm"
+  },
+  {
+   "text": "Kampung.",
+   "bbox": [
+    161,
+    928,
+    285,
+    964
+   ],
+   "row_id": 310098,
+   "category": "menu.nm"
+  },
+  {
+   "text": "x2",
+   "bbox": [
+    453,
+    928,
+    488,
+    960
+   ],
+   "row_id": 310098,
+   "category": "menu.cnt"
+  },
+  {
+   "text": "38.000",
+   "bbox": [
+    648,
+    928,
+    744,
+    960
+   ],
+   "row_id": 310098,
+   "category": "menu.price"
+  },
+  {
+   "text": "Ice",
+   "bbox": [
+    44,
+    961,
+    88,
+    994
+   ],
+   "row_id": 310099,
+   "category": "menu.sub.nm"
+  },
+  {
+   "text": "Subtotal",
+   "bbox": [
+    18,
+    1036,
+    134,
+    1070
+   ],
+   "row_id": 310100,
+   "category": "sub_total.subtotal_price"
+  },
+  {
+   "text": "57.000",
+   "bbox": [
+    651,
+    1040,
+    743,
+    1072
+   ],
+   "row_id": 310100,
+   "category": "sub_total.subtotal_price"
+  },
+  {
+   "text": "Total",
+   "bbox": [
+    16,
+    1110,
+    92,
+    1145
+   ],
+   "row_id": 310101,
+   "category": "total.total_price"
+  },
+  {
+   "text": "57.000",
+   "bbox": [
+    648,
+    1120,
+    744,
+    1152
+   ],
+   "row_id": 310101,
+   "category": "total.total_price"
+  },
+  {
+   "text": "Cash",
+   "bbox": [
+    17,
+    1187,
+    80,
+    1217
+   ],
+   "row_id": 310102,
+   "category": "total.cashprice"
+  },
+  {
+   "text": "60.000",
+   "bbox": [
+    651,
+    1195,
+    744,
+    1227
+   ],
+   "row_id": 310102,
+   "category": "total.cashprice"
+  },
+  {
+   "text": "Change",
+   "bbox": [
+    16,
+    1223,
+    108,
+    1258
+   ],
+   "row_id": 310103,
+   "category": "total.changeprice"
+  },
+  {
+   "text": "3.000",
+   "bbox": [
+    666,
+    1231,
+    746,
+    1267
+   ],
+   "row_id": 310103,
+   "category": "total.changeprice"
+  }
+ ],
+ "gt_parse": {
+  "menu": [
+   {
+    "nm": "Kopi Susu Kampung.",
+    "cnt": "x1",
+    "price": "19.000",
+    "sub": [
+     {
+      "nm": "Ice"
+     },
+     {
+      "nm": "Kopi Susu Kampung Less Ice",
+      "price": "0"
+     }
+    ]
+   },
+   {
+    "nm": "Kopi Susu Kampung.",
+    "cnt": "x2",
+    "price": "38.000",
+    "sub": {
+     "nm": "Ice"
+    }
+   }
+  ],
+  "sub_total": {
+   "subtotal_price": "57.000"
+  },
+  "total": {
+   "total_price": "57.000",
+   "cashprice": "60.000",
+   "changeprice": "3.000"
+  }
+ }
+}

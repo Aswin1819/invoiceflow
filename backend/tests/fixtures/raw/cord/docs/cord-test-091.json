@@ -1,0 +1,171 @@
+{
+ "doc_id": "cord-test-091",
+ "source": "naver-clova-ix/cord-v2 (test split, CC-BY-4.0)",
+ "image": "images/cord-test-091.png",
+ "width": 228,
+ "height": 336,
+ "tokens": [
+  {
+   "text": "1",
+   "bbox": [
+    17,
+    173,
+    27,
+    189
+   ],
+   "row_id": 648826,
+   "category": "menu.cnt"
+  },
+  {
+   "text": "BAKSO",
+   "bbox": [
+    32,
+    175,
+    80,
+    187
+   ],
+   "row_id": 648826,
+   "category": "menu.nm"
+  },
+  {
+   "text": "BNGKS",
+   "bbox": [
+    86,
+    175,
+    133,
+    191
+   ],
+   "row_id": 648826,
+   "category": "menu.nm"
+  },
+  {
+   "text": "15.000",
+   "bbox": [
+    165,
+    176,
+    220,
+    192
+   ],
+   "row_id": 648826,
+   "category": "menu.price"
+  },
+  {
+   "text": "6",
+   "bbox": [
+    16,
+    189,
+    34,
+    202
+   ],
+   "row_id": 648827,
+   "category": "menu.cnt"
+  },
+  {
+   "text": "GORENGAN",
+   "bbox": [
+    34,
+    189,
+    108,
+    204
+   ],
+   "row_id": 648827,
+   "category": "menu.nm"
+  },
+  {
+   "text": "6.000",
+   "bbox": [
+    172,
+    192,
+    220,
+    206
+   ],
+   "row_id": 648827,
+   "category": "menu.price"
+  },
+  {
+   "text": "TL",
+   "bbox": [
+    35,
+    204,
+    60,
+    219
+   ],
+   "row_id": 648828,
+   "category": "total.total_price"
+  },
+  {
+   "text": "21.000",
+   "bbox": [
+    109,
+    206,
+    217,
+    221
+   ],
+   "row_id": 648828,
+   "category": "total.total_price"
+  },
+  {
+   "text": "CASH",
+   "bbox": [
+    32,
+    220,
+    71,
+    232
+   ],
+   "row_id": 648829,
+   "category": "total.cashprice"
+  },
+  {
+   "text": "30.000",
+   "bbox": [
+    165,
+    221,
+    218,
+    237
+   ],
+   "row_id": 648829,
+   "category": "total.cashprice"
+  },
+  {
+   "text": "CG",
+   "bbox": [
+    32,
+    234,
+    56,
+    249
+   ],
+   "row_id": 648830,
+   "category": "total.changeprice"
+  },
+  {
+   "text": "9.000",
+   "bbox": [
+    173,
+    236,
+    219,
+    251
+   ],
+   "row_id": 648830,
+   "category": "total.changeprice"
+  }
+ ],
+ "gt_parse": {
+  "menu": [
+   {
+    "nm": "BAKSO BNGKS",
+    "cnt": "1",
+    "price": "15.000"
+   },
+   {
+    "nm": "GORENGAN",
+    "cnt": "6",
+    "price": "6.000"
+   }
+  ],
+  "total": {
+   "total_price": "21.000",
+   "cashprice": "30.000",
+   "changeprice": "9.000"
+  }
+ }
+}

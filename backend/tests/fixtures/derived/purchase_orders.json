@@ -1,0 +1,92 @@
+[
+ {
+  "po_number": "PO-2026-1034",
+  "vendor": "Warung Harapan Abadi",
+  "lines": [
+   {
+    "description": "Ash Chick Sambal Matah",
+    "quantity": 5.0,
+    "unit_price": 15000.0
+   },
+   {
+    "description": "Jamur Goreng",
+    "quantity": 2.0,
+    "unit_price": 5000.0
+   }
+  ],
+  "gr_number": "GR-2026-1034",
+  "gr_lines": [
+   {
+    "description": "Ash Chick Sambal Matah",
+    "received_qty": 5.0
+   },
+   {
+    "description": "Jamur Goreng",
+    "received_qty": 2.0
+   }
+  ],
+  "source_doc": "cord-test-034",
+  "scenario": "clean",
+  "scenario_line": null
+ },
+ {
+  "po_number": "PO-2026-1063",
+  "vendor": "Kafe Maju Abadi",
+  "lines": [
+   {
+    "description": "Kopi Susu Kampung.",
+    "quantity": 1.0,
+    "unit_price": 19000.0
+   },
+   {
+    "description": "Kopi Susu Kampung.",
+    "quantity": 2.0,
+    "unit_price": 17100.0
+   }
+  ],
+  "gr_number": "GR-2026-1063",
+  "gr_lines": [
+   {
+    "description": "Kopi Susu Kampung.",
+    "received_qty": 1.0
+   },
+   {
+    "description": "Kopi Susu Kampung.",
+    "received_qty": 2.0
+   }
+  ],
+  "source_doc": "cord-test-063",
+  "scenario": "price_mismatch",
+  "scenario_line": "Kopi Susu Kampung."
+ },
+ {
+  "po_number": "PO-2026-1091",
+  "vendor": "Rumah Makan Sejahtera Abadi",
+  "lines": [
+   {
+    "description": "BAKSO BNGKS",
+    "quantity": 1.0,
+    "unit_price": 15000.0
+   },
+   {
+    "description": "GORENGAN",
+    "quantity": 6.0,
+    "unit_price": 1000.0
+   }
+  ],
+  "gr_number": "GR-2026-1091",
+  "gr_lines": [
+   {
+    "description": "BAKSO BNGKS",
+    "received_qty": 1.0
+   },
+   {
+    "description": "GORENGAN",
+    "received_qty": 6.0
+   }
+  ],
+  "source_doc": "cord-test-091",
+  "scenario": "clean",
+  "scenario_line": null
+ }
+]
