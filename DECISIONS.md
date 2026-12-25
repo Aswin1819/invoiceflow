@@ -249,4 +249,3 @@ error metric cannot be bought by sending everything to review.
 **Tradeoffs:** 5 points less automation for less than half the wrong values. The offline run on
 all 100 receipts moved only 5.5% → 5.4%: the fake client rarely invents zero lines, so the rule
 is tuned on Claude's failure mode, which is the point, but it is measured on 40 receipts.
-
