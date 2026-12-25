@@ -69,7 +69,7 @@ runs, and the tests and evals run offline.
 | Path | What is there |
 |---|---|
 | `backend/app/` | The application code |
-| `backend/tests/` | 54 tests and three committed real receipts |
+| `backend/tests/` | 59 tests and three committed real receipts |
 | `web/` | The Next.js frontend |
 | `scripts/` | Fetch the dataset, derive POs, copy test fixtures |
 | `evals/` | Evaluation runner, report, CI gate files, promptfoo suite |
@@ -218,9 +218,12 @@ digits? Each failure caps confidence and adds a reason.
 
 A failed check caps the fields involved at 0.7. A passed check lifts them to at least 0.95,
 because arithmetic is independent evidence. Lines with nothing to check against are capped at
-0.8. A lift never applies to a value that failed grounding.
+0.8, and so is a line with a zero or missing amount even when the sum matches: it adds nothing
+to the sum, so the sum is no evidence for it. A lift never applies to a value that failed
+grounding.
 
-Anything below **0.85** needs review. Every reason is shown to the reviewer, so they know *why*
+Anything below **0.85** needs review, except discount, which needs **0.95**. Thresholds are per
+field (`INVOICEFLOW_FIELD_THRESHOLDS`, for example `discount=0.95,line=0.9`). Every reason is shown to the reviewer, so they know *why*
 a field is in their queue.
 
 *After a human edit*, `pipeline.revalidate()` re-runs the arithmetic on the current values.
@@ -317,12 +320,14 @@ The full reasoning is in `DECISIONS.md`. The short version:
 **Threshold vs. risk.** Lower the review threshold and more invoices go straight through, but
 more wrong values slip in. The offline eval shows this cleanly. The baseline and the fake client
 extract *identical* values. The fake simply claims 0.9 confidence instead of 0.6. Result: 79% of
-values auto-accepted instead of 32%, at a 5.5% error rate instead of 3.7%. Same data, different
+values auto-accepted instead of 32%, at a 5.4% error rate instead of 3.7%. Same data, different
 trust, different risk.
 
 **Checks earn their keep.** Two line-item rules (check lines against the total when no subtotal
 is printed; flag lines with nothing to check against) cut errors among auto-accepted values from
-10.7% to 5.5% in the offline run. Removing only the second rule brings it back to 8.9%.
+10.7% to 5.5% in the offline run, and the zero-amount line rule and the discount threshold
+took it to 5.4% (on real Claude replies, from 6.0% to 2.6%). Removing only the second rule
+brings the offline rate back to 8.8%.
 
 **Simple matching first.** Word overlap plus a price check is easy to explain to a finance
 controller. Embeddings would handle "Teh Manis" vs "Sweet Tea", but would be harder to debug and
@@ -373,7 +378,7 @@ cd backend
 ..\.venv\Scripts\python -m pytest
 ```
 
-54 tests, all offline. They use three real CORD receipts committed under
+59 tests, all offline. They use three real CORD receipts committed under
 `backend/tests/fixtures/`. A helper, `oracle_reply()`, builds a *perfect* model reply from the
 labels; most API tests start from it and break one thing (a misread total, a missing citation, a
 wrong line amount) to check the system reacts correctly.
@@ -412,8 +417,8 @@ confidence, so its column shows the pipeline, not Claude.
 | Header field accuracy, incl. correctly absent | 90.0% | 96.0% | 91.2% | 91.2% |
 | Line-item F1 | 79.6% | **89.3%** | 80.4% | 80.4% |
 | Docs fully correct | 42.5% | 62.5% | 40.0% | 40.0% |
-| Auto-accepted values | 34.1% | **92.2%** | 32.0% | 79.4% |
-| Errors among auto-accepted values | 6.8% | 6.0% | 3.7% | 5.5% |
+| Auto-accepted values | 34.1% | **87.3%** | 32.0% | 79.2% |
+| Errors among auto-accepted values | 6.8% | **2.6%** | 3.7% | 5.4% |
 | 3-way match accuracy | 56.4% | **82.0%** | 59.6% | 59.6% |
 | 3-way match accuracy on gold lines | 94.9% | 94.9% | 96.0% | 96.0% |
 
@@ -426,12 +431,14 @@ How to read each line:
   and the names share a word. F1 balances missed lines and invented ones.
 - **Docs fully correct.** Every field and every line right. A strict number: about 40% for
   regex, 62.5% for Claude.
-- **Auto-accepted and errors among them.** The pair from section 1. Claude lets 92% of values
-  through with no human, against 34% for regex, at a similar error rate (6.0% vs 6.8%). That is
-  the real win, but 6% is far above a finance team's bar, so per-field thresholds come next.
-  Of Claude's 7 wrong header values, 3 were read correctly but are missing from the CORD labels
-  (a printed "Disc -100%" line, twice, and a TOTAL that CORD files under another key). The other
-  10 wrong values are line items, mostly how items with modifiers are split.
+- **Auto-accepted and errors among them.** The pair from section 1. Claude lets 87% of values
+  through with no human, against 34% for regex, and only 2.6% of them are wrong (regex: 6.8%).
+  The first scoring was 92% through with 6.0% wrong. Most of those errors were zero-amount
+  modifier lines (a sauce under a priced item) that the sum check had lifted to 0.95, though a
+  zero adds nothing to a sum. Capping such lines, and a stricter 0.95 threshold for discount,
+  traded 5 points of automation for less than half the errors, measured on the same cached
+  replies. Of the 7 values still wrong, one was read correctly but is missing from the CORD
+  labels (a TOTAL that CORD files under another key).
 - **The fake column.** It differs from the baseline only because the fake claims higher
   confidence: same values, more of them auto-accepted, more errors slip through.
 - **Match accuracy on gold lines (96%).** The matcher run on the *true* lines. This isolates the
@@ -464,7 +471,7 @@ against `evals/gate.claude.json`, whose floors sit just under these numbers: no 
 | Authentication | None; reviewer is a fixed name | Out of scope for a demo |
 | CI workflow | Written, not run on GitHub | Nothing pushed (by design) |
 
-What *was* verified: all 54 tests on SQLite, and the database tests on Postgres 16 (before the
+What *was* verified: all 59 tests on SQLite, and the database tests on Postgres 16 (before the
 last round of fixes, while Docker was running); the full browser flow with real Claude (process,
 boxes, review, correct, approve with override, reject a duplicate, export), in light and dark
 mode at desktop and phone width; `docker compose up` (healthy
@@ -508,13 +515,16 @@ corrections. Then turn on straight-through for the confident, matching slice.
 
 **"What were the results?"**
 On 40 real receipts, Claude got 99% of printed header fields right against 80% for OCR + regex,
-and 92% of values needed no human against 34%. The weak spot is the error rate among those
-auto-accepted values: 6%. Half the header cases turned out to be gaps in the public labels, but
-the line items are real misses. So the next step is per-field thresholds, not a bigger model.
+and 87% of values needed no human against 34%. The first scoring let 92% through but 6% of them
+were wrong. Reading the misses showed one cause: zero-amount modifier lines that the sum check
+vouched for although they add nothing to the sum. Fixing that rule and adding a per-field
+threshold for discount brought errors to 2.6%, re-scored from the cached replies with no new
+calls. The fix was a better check, not a bigger model.
 
 **"What would you build next?"**
-Per-field thresholds to bring auto-accepted errors from 6% toward 0.5%. Add vendor, date and invoice-number fields. A real OCR engine for new
-layouts. Per-field thresholds learned from the corrections table. A real ERP connector.
+Bring auto-accepted errors from 2.6% toward 0.5%, setting per-field thresholds from the
+corrections table instead of by hand. Add vendor, date and invoice-number fields. A real OCR
+engine for new layouts. A real ERP connector.
 
 **"How did you test with real Claude without an API key?"**
 Through my own Claude Code login. A small adapter runs `claude -p` headless: one turn, no tools,
@@ -566,13 +576,14 @@ why.
 | Treat a three-digit tail as decimals in `parse_amount` | The money tests; baseline accuracy collapses |
 | Check review before duplicates in `route` | The duplicate test |
 | Skip the idempotency lookup in `MockErp` | The export test's "re-run books nothing" check |
-| Delete the "nothing to reconcile against" rule | Its test; auto-accepted errors go from 5.5% to 8.9% |
+| Delete the "nothing to reconcile against" rule | Its test; auto-accepted errors go from 5.4% to 8.8% |
 
 ## Calibrate thresholds
 
-Use `evals/results/llm.json`. For each field, look at confidence against right or wrong. Choose a
-per-field threshold that keeps auto-accepted errors under 1%. Show how the auto-accept rate
-changes. This is the conversation you would have with a finance controller.
+Use `evals/results/llm.json`. For each field, look at confidence against right or wrong. The
+mechanism exists (`INVOICEFLOW_FIELD_THRESHOLDS`); choose values that keep auto-accepted errors
+under 1% and show how the auto-accept rate changes. Watch for overfitting: 40 receipts give only
+a few wrong values per field. This is the conversation you would have with a finance controller.
 
 ## Run it for real
 

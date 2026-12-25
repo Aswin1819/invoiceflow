@@ -7,9 +7,9 @@ also catches duplicates and sends anything doubtful to a human review queue. Rev
 corrections are logged, and approved invoices are exported to a (mock) accounting system with
 idempotent writes.
 
-> **Results on 40 real receipts with Claude:** 98.9% header-field accuracy, 92.2% of values
-> auto-accepted with no human touch, 82% 3-way-match accuracy, against 80.0% / 34.1% / 56.4%
-> for an OCR + regex baseline. Details in [Evaluate](#evaluate).
+> **Results on 40 real receipts with Claude:** 98.9% header-field accuracy, 87.3% of values
+> auto-accepted with no human touch (2.6% of those wrong), 82% 3-way-match accuracy, against
+> 80.0% / 34.1% (6.8% wrong) / 56.4% for an OCR + regex baseline. Details in [Evaluate](#evaluate).
 
 ![Review screen: the receipt with a box around every cited value, next to the extracted fields](docs/images/document-review.jpg)
 
@@ -191,14 +191,18 @@ the user's subscription (OCR text only, effort `low`), first 40 test receipts, 2
 | Header field accuracy (printed fields) | 80.0% | **98.9%** |
 | Line-item F1 | 79.6% | **89.3%** |
 | Docs fully correct | 42.5% | 62.5% |
-| Auto-accepted (no human) | 34.1% | **92.2%** |
-| Errors among auto-accepted values | 6.8% | 6.0% |
+| Auto-accepted (no human) | 34.1% | **87.3%** |
+| Errors among auto-accepted values | 6.8% | **2.6%** |
 | 3-way match accuracy | 56.4% | **82.0%** (94.9% on gold lines) |
 | Latency p50 / p95 | — | 11 s / 50 s (CLI start-up, shared subscription) |
 | Tokens per receipt | — | ~2,300 in / ~370 out (subscription, no per-call $) |
 
-40 calls, 0 errors. Three of the auto-accepted "errors" are values Claude read correctly that
-the CORD labels leave out; see the notes in [`evals/report.md`](evals/report.md). The offline
+40 calls, 0 errors. The first scoring auto-accepted 92.2% with 6.0% wrong; most of those were
+zero-amount modifier lines that the sum check had wrongly vouched for. A rule for those lines and
+a stricter discount threshold (per-field thresholds, `INVOICEFLOW_FIELD_THRESHOLDS`) brought it to
+2.6%, re-scored from the same cached replies with no new calls. One remaining "error" is a value
+Claude read correctly that the CORD labels leave out; see the notes in
+[`evals/report.md`](evals/report.md). The offline
 numbers on all 100 receipts (fake client, not Claude) are in
 [`evals/report.fake.md`](evals/report.fake.md).
 

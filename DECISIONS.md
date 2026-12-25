@@ -199,3 +199,38 @@ A fresh code review found real bugs. The choices made:
   line edit that does not parse returns 400, like a field edit.
 - **The eval gate fails on a missing metric** instead of skipping it, so a typo in a gate file
   cannot pass silently.
+
+## D18. Cutting wrong auto-accepts: a better check before per-field thresholds
+
+**Need:** 6.0% of the values Claude's run auto-accepted were wrong; a finance team wants well
+under 1%. Re-scored only from the 40 cached real replies (no new calls).
+
+**What the misses showed:** for each auto-accepted wrong value, confidence and reasons. 15 of
+the 17 sat at exactly 0.95: values the arithmetic check had lifted. 8 were zero-amount modifier
+lines ("NATA DE COCO 0", a topping under a priced drink) that CORD does not label as items. A
+zero adds nothing to a sum, so "the lines add up to the subtotal" is no evidence for it, but
+the rule lifted every line anyway. Correct and wrong header values share the same confidences
+(0.95, 0.97, 1.0), so no per-field threshold separates them without sending the correct ones
+to review too.
+
+| Option | Auto-accepted | Wrong among them | Notes |
+|---|---|---|---|
+| Today (0.85 everywhere) | 92.2% | 6.0% | |
+| Discount threshold 0.95 only | 90.9% | 5.4% | Barely helps alone |
+| **Zero/missing-amount lines capped at 0.8 + discount 0.95 (chosen)** | **87.3%** | **2.6%** | The cap fixes a logic error; the threshold is a small extra |
+| Also total 0.96 | 82.1% | 2.0% | Splits 0.95 from 0.97 on a handful of values: fitting noise |
+
+**Choice:** `_confirm_lines()` in `validate.reconcile` lifts only lines that contributed to the
+sum; a zero or missing amount is capped at 0.8 with the reason "amount is zero or missing, so the
+totals check cannot confirm this line". Zero lines are real (10 of 251 labelled lines are free
+plastic bags), so they go to review rather than being dropped. Thresholds are now per field
+(`Thresholds`, `INVOICEFLOW_FIELD_THRESHOLDS`, default `discount=0.95`; key `line` for line
+items). Discount gets the stricter threshold because its sign and which printed line it is are
+where readers slip; that rests on only 4 values, so it is a default to revisit with real
+corrections, not a finding. The Claude gate now also has an auto-accept floor (85%), so the
+error metric cannot be bought by sending everything to review.
+
+**Tradeoffs:** 5 points less automation for less than half the wrong values. The offline run on
+all 100 receipts moved only 5.5% → 5.4%: the fake client rarely invents zero lines, so the rule
+is tuned on Claude's failure mode, which is the point, but it is measured on 40 receipts.
+

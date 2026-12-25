@@ -45,7 +45,7 @@ design ideas worth being able to defend in an interview, and then exercises. Pla
   raw accuracy. Lowering the review threshold raises straight-through processing and also the
   error rate among auto-accepted values. The offline eval shows this directly: the baseline and
   the fake client extract *identical* values, but the fake claims 0.9 confidence instead of 0.6,
-  so it auto-accepts 79% of values versus 32%, at a 5.5% versus 3.7% error rate.
+  so it auto-accepts 79% of values versus 32%, at a 5.4% versus 3.7% error rate.
 - **Never trust self-reported confidence alone** (DECISIONS D4). Citations make values checkable
   (D3). Arithmetic is free, independent evidence.
 - **Fail safe.** Any extraction failure (API error, refusal, schema failure, invalid JSON) still
@@ -87,15 +87,16 @@ why. The first three are bugs I actually hit while building this.
 | e | In `money.parse_amount`, treat a 3-digit tail as decimals | `test_parse_amount`; baseline accuracy collapses |
 | f | In `pipeline.route`, check `needs` before `duplicate_of` | `test_same_file_twice_is_flagged_duplicate`. Which real-world loss does this ordering prevent? |
 | g | In `erp.MockErp.create_bill`, skip the idempotency lookup | the export test's "re-run books nothing new" assertion |
-| h | In `validate.reconcile`, delete the `elif lines:` branch | `test_lines_with_nothing_to_reconcile_against_need_review`; the offline auto-accepted error rate goes from 5.5% to 8.9% |
+| h | In `validate.reconcile`, delete the `elif lines:` branch | `test_lines_with_nothing_to_reconcile_against_need_review`; the offline auto-accepted error rate goes from 5.4% to 8.8% |
 | i | In `validate.CheckedField.lift`, drop the `not self.reasons` guard | `test_value_not_in_cited_text_is_capped` may still pass: work out why, then write the test that would catch it |
 
 ### 3. Calibrate thresholds from real data
 
 Ingest all 100 receipts (or run the eval). For each field, plot confidence against correct or
-incorrect (`evals/results/llm.json` has both). Choose a per-field threshold that keeps the
-auto-accepted error rate under 1%. Make `review_threshold` a per-field dict and show the change
-in STP. This is the conversation you would have with a finance controller.
+incorrect (`evals/results/llm.json` has both). Per-field thresholds already exist
+(`INVOICEFLOW_FIELD_THRESHOLDS`, `Thresholds` in `validate.py`): choose values that keep the
+auto-accepted error rate under 1%, and show the change in STP. Then ask how many wrong values
+per field your choice rests on. This is the conversation you would have with a finance controller.
 
 ### 4. Run it for real
 

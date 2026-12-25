@@ -27,9 +27,10 @@ mismatches caught before payment.
   against her team's own keyed values.
 - Where we are today: the pipeline, the checks and the review loop work end to end on 100 real
   public receipts. On a first 40-receipt run with real Claude, header fields were 99% right
-  (the OCR + regex baseline: 80%), and 92% of values needed no human. About 6% of the
-  auto-accepted values were wrong (half of those header cases are gaps in the public labels),
-  which is still far above the 0.5% target: per-field thresholds come before any pilot. Projected
+  (the OCR + regex baseline: 80%), and 87% of values needed no human. 2.6% of the
+  auto-accepted values were wrong, down from 6% after fixing one check and adding per-field
+  review thresholds. That is still above the 0.5% target, so thresholds set from Maya's own
+  corrections come before any straight-through payment. Projected
   API cost is about $0.01 per document, around $60 a month at Maya's volume.
 
 **Scope cuts (v1).**
