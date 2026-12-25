@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+/* Dark mode follows a `.dark` class on <html> (set by ThemeToggle / the no-flash script). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Shared portfolio system: slate neutrals, Inter, semantic colours
+ * (success green, warning amber, danger red, info blue). This project's accent: emerald.
+ * Values are HSL channels so they can take an alpha: hsl(var(--primary) / 0.1).
+ */
+:root {
+  --background: 210 40% 98%;
+  --foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --muted: 210 40% 96%;
+  --muted-foreground: 215 19% 35%;
+  --border: 214 32% 91%;
+  --input: 214 32% 85%;
+  --ring: 163 94% 24%;
+
+  --primary: 163 94% 24%; /* emerald-700: 5.6:1 with white text */
+  --primary-hover: 163 88% 20%; /* emerald-800 */
+  --primary-foreground: 0 0% 100%;
+
+  --success: 142 72% 26%;
+  --success-soft: 141 79% 93%;
+  --warning: 32 95% 34%;
+  --warning-soft: 48 100% 92%;
+  --danger: 0 72% 45%;
+  --danger-soft: 0 86% 95%;
+  --info: 221 83% 48%;
+  --info-soft: 214 95% 94%;
+
+  --radius: 0.625rem;
+}
+
+.dark {
+  --background: 222 47% 7%;
+  --foreground: 210 40% 96%;
+  --card: 222 40% 11%;
+  --card-foreground: 210 40% 96%;
+  --muted: 217 33% 16%;
+  --muted-foreground: 215 20% 70%;
+  --border: 217 30% 21%;
+  --input: 217 28% 30%;
+  --ring: 158 64% 52%;
+
+  --primary: 158 64% 45%; /* emerald-500, AA on dark surfaces */
+  --primary-hover: 158 64% 52%;
+  --primary-foreground: 222 47% 7%;
+
+  --success: 142 69% 58%;
+  --success-soft: 143 64% 14%;
+  --warning: 43 96% 56%;
+  --warning-soft: 32 81% 14%;
+  --danger: 0 91% 71%;
+  --danger-soft: 0 63% 16%;
+  --info: 213 94% 68%;
+  --info-soft: 221 60% 18%;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-primary: hsl(var(--primary));
+  --color-primary-hover: hsl(var(--primary-hover));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-success: hsl(var(--success));
+  --color-success-soft: hsl(var(--success-soft));
+  --color-warning: hsl(var(--warning));
+  --color-warning-soft: hsl(var(--warning-soft));
+  --color-danger: hsl(var(--danger));
+  --color-danger-soft: hsl(var(--danger-soft));
+  --color-info: hsl(var(--info));
+  --color-info-soft: hsl(var(--info-soft));
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  /* One visible focus style for every interactive element (WCAG 2.4.7). */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}

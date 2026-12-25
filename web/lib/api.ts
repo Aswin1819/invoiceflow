@@ -1,0 +1,94 @@
+// Tiny fetch wrapper. Every call throws an Error whose message is the API's
+// `detail` text on non-2xx, so pages can just show `err.message`.
+import type { DocumentDetail, DocumentSummary, ErpBill, ExportBatch, LineItemPatch, Sample, Stats } from "./types";
+
+export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8101").replace(/\/$/, "");
+
+// The UI has no login; every write is attributed to this fixed reviewer name.
+export const REVIEWER = "ap-clerk";
+
+/** Error that also carries the HTTP status (e.g. to special-case 409). */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Turn a relative URL from the API (e.g. "/api/documents/1/image") into an absolute one. */
+export function apiUrl(path: string): string {
+  return /^https?:\/\//.test(path) ? path : `${API_BASE}${path.startsWith("/") ? "" : "/"}${path}`;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), init);
+  } catch {
+    // fetch only rejects on network failure (server down, CORS, DNS).
+    throw new ApiError(`Cannot reach the API at ${API_BASE}. Is the backend running?`, 0);
+  }
+  if (!res.ok) {
+    let detail = `${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      // FastAPI validation errors put an array in `detail`; stringify those.
+      if (body?.detail) detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {
+      /* body was not JSON; keep the status text */
+    }
+    throw new ApiError(detail, res.status);
+  }
+  return res.json() as Promise<T>;
+}
+
+function json<T>(method: string, path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export const api = {
+  stats: () => request<Stats>("/api/stats"),
+  samples: () => request<Sample[]>("/api/samples"),
+  documents: (status?: string) =>
+    request<DocumentSummary[]>(`/api/documents${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+  reviewQueue: () => request<DocumentSummary[]>("/api/review-queue"),
+  document: (id: number | string) => request<DocumentDetail>(`/api/documents/${id}`),
+
+  upload: (file: File, poNumber?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (poNumber) form.append("po_number", poNumber);
+    // No Content-Type header: the browser sets the multipart boundary itself.
+    return request<DocumentDetail>("/api/documents", { method: "POST", body: form });
+  },
+  ingestSample: (sampleId: string, poNumber?: string) =>
+    json<DocumentDetail>("POST", "/api/documents/from-sample", {
+      sample_id: sampleId,
+      po_number: poNumber || null,
+    }),
+
+  patchField: (id: number, name: string, value: string | null) =>
+    json<DocumentDetail>("PATCH", `/api/documents/${id}/fields/${encodeURIComponent(name)}`, {
+      value,
+      reviewer: REVIEWER,
+    }),
+  patchLineItem: (id: number, idx: number, patch: LineItemPatch) =>
+    json<DocumentDetail>("PATCH", `/api/documents/${id}/line-items/${idx}`, { ...patch, reviewer: REVIEWER }),
+  approve: (id: number, overrideReason: string | null = null) =>
+    json<DocumentDetail>("POST", `/api/documents/${id}/approve`, {
+      reviewer: REVIEWER,
+      override_reason: overrideReason,
+    }),
+  reject: (id: number, reason: string) =>
+    json<DocumentDetail>("POST", `/api/documents/${id}/reject`, { reviewer: REVIEWER, reason }),
+
+  createExport: () => json<ExportBatch>("POST", "/api/exports", {}),
+  exports: () => request<ExportBatch[]>("/api/exports"),
+  erpBills: () => request<ErpBill[]>("/mock-erp/bills"),
+};
