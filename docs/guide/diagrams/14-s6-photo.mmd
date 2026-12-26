@@ -1,0 +1,9 @@
+flowchart TB
+  P["Phone photo: tilted, soft, dim"] --> O["Local OCR measures the tilt<br/>and straightens the rows"]
+  O --> R["Claude reads it"]
+  R --> G{{"Every value found in its cited text<br/>and adding up?"}}
+  G -- "no, for some" --> F["needs_review: flagged values + reasons<br/>clerk types the right values from the paper"]
+  G -- yes --> M{{"3-way match"}}
+  F --> M
+  M -- matched --> A["approved"]
+  M -- mismatch --> X["exception<br/>(a misread line is caught here too)"]

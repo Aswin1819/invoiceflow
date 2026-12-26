@@ -1,0 +1,8 @@
+flowchart TB
+  P["2-page PDF: 26 lines, total on page 2, no PO number"] --> R["Render both pages and stack them<br/>into one tall image"]
+  R --> O["OCR + Claude: every value keeps its box"]
+  O --> F{{"PO number printed?"}}
+  F -- no --> S["Find the PO by line names and prices<br/>PO-NR-2026-0108, score 1.00"]
+  F -- yes --> M{{"3-way match"}}
+  S --> M
+  M -- matched --> A["approved (IDR 21.3M, under the limit)"]

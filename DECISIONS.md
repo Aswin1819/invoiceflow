@@ -249,3 +249,154 @@ error metric cannot be bought by sending everything to review.
 **Tradeoffs:** 5 points less automation for less than half the wrong values. The offline run on
 all 100 receipts moved only 5.5% → 5.4%: the fake client rarely invents zero lines, so the rule
 is tuned on Claude's failure mode, which is the point, but it is measured on 40 receipts.
+
+## D19. Reading documents that are not in the dataset: a local OCR engine
+
+**Need:** in the real-world pass (docs/scenarios.md) every supplier invoice failed at the first
+step. OCR came only from CORD's annotations, so for any other image the default Claude Code
+provider received no text and could not read it at all. The API provider could still send the
+image, but without OCR tokens there are no citations, every value is capped at 0.6, and nothing
+is ever auto-approved.
+
+| Option | Citations | Install | Accuracy on the scenarios | Score |
+|---|---|---|---|---|
+| **RapidOCR (ONNX models in a pip wheel), CPU (chosen)** | Yes, token boxes | `pip install`, no system binary | Near-perfect on clean renders; realistic errors on the phone photo | **Best** |
+| Tesseract | Yes | Native binary on every machine and in CI | Similar; weaker on low-contrast photos | Install burden |
+| Send the image through the Claude Code CLI | No | None | Good reading, but no citations, so no auto-approval | Loses the core feature |
+| Managed OCR (Textract, Azure Document Intelligence) | Yes | Cloud account and keys | Best | Needs an account; out of scope here |
+
+**Choice:** `OcrService` tries the CORD lookup first, then RapidOCR (`INVOICEFLOW_OCR=auto`), one
+token per detected text box, grouped into printed lines by vertical centre. The managed
+services plug in at the same seam. **Tradeoffs:** about 100 MB more dependencies (OpenCV,
+ONNX Runtime) and 2–5 s per page on a laptop CPU. OCR quirks are real: it sometimes drops spaces
+("Takeawaybox750ml"), which the matcher now tolerates. On a tilted photo the axis-aligned boxes
+put a description level with the next row's amount, so the engine now measures the page tilt
+from its rotated boxes and straightens rows before grouping them (found in the third real run;
+see docs/edge-cases.md).
+
+## D20. Reading who sent the document and its number; duplicate rules
+
+**Need:** real AP identifies a bill by supplier and invoice number, but the schema had only
+amounts. That left no way to say "same number, different supplier", no currency, and no way to
+tell a credit note from an invoice.
+
+**Choice:** six text fields join the schema: `document_type` (invoice / credit_note / receipt /
+other), `supplier_name`, `invoice_number`, `invoice_date`, `currency` and `po_reference`. They are
+grounded like amounts: the cited text must contain the value (for currency, a printed code or
+symbol: "Rp" grounds IDR). Duplicates are checked strongest evidence first:
+
+1. identical file;
+2. same normalised invoice number (`INV-0912` = `inv/0912`) from the same supplier. Legal forms
+   ("PT", "Pte Ltd") are ignored. The same number from a *different* supplier is logged, not held;
+3. same total and line amounts, same document type and currency, from a supplier not known to
+   be different. This catches a bill re-sent under a new number, and the reason names both
+   numbers.
+
+A credit note is never the twin of an invoice.
+
+**Invoice date threshold.** In the real runs Claude gave 0.8–0.85 on dates that OCR had glued
+together ("04Dec 2026"), and each such date held an otherwise clean invoice. Options: keep 0.85
+for every field (clean invoices wait for a date check); make dates never block (a wrong date is
+then never seen); **a lower threshold for dates, 0.75 (chosen)**. A wrong date moves a due date
+or a period, not the amount paid, and a date Claude is really unsure of (below 0.75) is still
+reviewed. Set with `INVOICEFLOW_FIELD_THRESHOLDS` (default `discount=0.95,invoice_date=0.75`).
+
+**Tradeoff:** the prompt and schema changed, so
+every cached Claude reply was invalid and the 40-receipt eval was re-run live (40 calls). The
+new fields are absent on most CORD receipts, and the eval metrics still score only the amount
+fields, so the numbers stay comparable (README, `evals/report.md`).
+
+## D21. Roles, approval limits and segregation of duties, without a login
+
+**Need:** anyone could approve anything. The reviewer was a free-text name, so a clerk could
+override a price mismatch on a 500M invoice.
+
+| Option | Realism | Effort | Score |
+|---|---|---|---|
+| Real login (OIDC/SSO), roles from the identity provider | Production | High; needs an identity provider | Later |
+| **Known users with roles and limits in settings; the API trusts the user id it is sent (chosen)** | Rules are real, identity is not | Low | **Best for a demo** |
+| Keep the free-text name | None | None | Fails the scenario |
+
+**Choice:** `INVOICEFLOW_USERS` (id=role) and `INVOICEFLOW_APPROVAL_LIMITS` (per role, in the base
+currency; a role with no limit approves any amount). The rules:
+
+- An unknown user gets 403.
+- A clerk approves only up to the limit (default IDR 25M), and never an exception or a possible
+  duplicate.
+- A manager may override with a written reason, but not on an invoice whose data they
+  corrected themselves (segregation of duties: the person who changes the numbers is not the
+  one who signs off the exception).
+- A clean, matched invoice above `INVOICEFLOW_AUTO_APPROVE_LIMIT` is not auto-approved. It waits
+  as `pending_approval`.
+- Foreign amounts are converted with a static table (`INVOICEFLOW_FX`), only for limits. A
+  currency with no rate counts as above every limit.
+
+The web UI has an "Acting as" switcher. **Tradeoffs:** anyone who can reach the API can claim
+to be the manager. The rules are enforced, but who is asking is not proven. This is stated in
+the README as the first thing to change before real use. In a one-manager team, segregation of
+duties means that manager cannot fix and override the same invoice; the clerk has to make the
+correction. That is deliberate.
+
+## D22. Two reviewers on one invoice: optimistic locking
+
+**Need:** the last write won silently. A clerk could save a correction from a screen opened
+before the manager approved, and re-open an approved invoice without knowing it had changed.
+
+| Option | Behaviour | Score |
+|---|---|---|
+| **Version number on the document; every write may send `expected_version`; SQLAlchemy `version_id_col` guards the commit (chosen)** | Stale screen → 409 "changed by someone else; reload". A true race → 409, not a lost update | **Best** |
+| Claim/lock an invoice when opened | Locks left behind by closed tabs need expiry and admin release | Heavier |
+| Last write wins | Silent data loss | No |
+
+**Choice:** `Document.version` is bumped on every human action, including edits that touch only
+child rows (`pipeline.touch`). The UI sends the version it shows and reloads on 409. **Tradeoff:**
+API clients that do not send `expected_version` still get last-write-wins between requests,
+though never a torn write inside one. Making it mandatory would break simple scripts; the UI
+always sends it.
+
+## D23. Tolerances: a share of the PO price; totals must add up to rounding
+
+**Found:** (1) The price tolerance was 1% of the *larger* of the two prices, plus a flat 1.00 of
+slack. So 40,401 against a PO price of 40,000 passed, and in SGD a 10.99 item could be invoiced
+at 11.99. (2) "Adds up" allowed 1%, so on a 100M-rupiah invoice a 900k error was still lifted
+to 0.95. On the 100 CORD receipts, clean arithmetic never drifts more than 0.03%, which is cash
+rounding.
+
+**Choice:** `money.within_tolerance`: a share of the PO price, where exactly the limit passes,
+plus one minor unit of the currency (1 rupiah, 1 cent). `money.adds_up`: 0.1%, or the
+currency's rounding slack (IDR 100, cent currencies 0.05), whichever is larger. **Tradeoff:**
+one gold receipt whose lines really are 0.9% off its subtotal now goes to review, which is the
+point. The Claude eval measures the effect on auto-acceptance (`evals/report.md`).
+
+## D24. Credit notes: a separate path, booked as vendor credits
+
+**Need:** a credit note looks like an invoice with small or negative amounts. Before, it went
+through the 3-way match and could be auto-approved and exported as a bill to *pay*.
+
+**Choice:** `document_type = credit_note` skips the PO match (match status `credit_note`) and is
+routed to `exception`, so a human always decides. Negative printed amounts are stored as
+positive credits, and approval within the user's limit is enough (no override, because nothing
+disagrees). The export sends `type: vendor_credit`. **Deferred:** linking the credit note to
+the invoice it reduces, and checking that it does not exceed it. The clerk does that by eye for
+now; it needs an invoice-number reference field in the ERP payload and a rule per supplier.
+
+## D25. Multi-page PDFs: pages stacked into one image
+
+**Options:** per-page OCR with page numbers on every citation and a paged viewer; or render the
+pages and stack them top to bottom into one tall PNG. **Choice:** stack them (pypdfium2, 150 dpi,
+at most 10 pages and 40 megapixels). OCR, citations, grounding and the viewer then work
+unchanged, and S8 (26 lines, total on page 2) reads end to end. **Tradeoff:** the viewer shows
+one long scroll rather than pages, and text-layer PDFs are OCRed like scans. Using the text
+layer would be faster and exact; that is a later optimisation.
+
+## D26. Partial deliveries: count what was already billed; re-check when goods arrive
+
+**Found:** the match compared each invoice with the goods receipt on its own, so two invoices
+for 300 and 200 boxes each passed against 300 received. And an invoice held because goods had
+not arrived stayed in the queue after the goods receipt came, until someone edited it.
+
+**Choice:** each match row records its PO line. `invoiced_before()` adds up quantities on
+approved and exported invoices for that PO line, and the check becomes `invoiced + already
+billed <= received`. `POST /api/purchase-orders` (the ERP sync) re-matches every invoice still
+waiting on a human whose PO changed, or that had no PO at all, so a late goods receipt releases
+them by itself. Approved and exported invoices keep the match they were decided on.

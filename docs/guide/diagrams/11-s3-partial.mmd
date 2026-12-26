@@ -1,0 +1,8 @@
+flowchart TB
+  PO["PO: 500 boxes<br/>Goods receipt: 300 arrived"] --> I1["Invoice A: 500 boxes"]
+  I1 --> X1["exception<br/>invoiced 500, received 300"] --> RJ["clerk rejects<br/>asks for a corrected invoice"]
+  PO --> I2["Invoice B: 300 boxes"] --> A2["approved automatically"]
+  PO --> I3["Invoice C: other 200 boxes<br/>sent before they arrive"]
+  I3 --> X3["exception<br/>300 of 300 received already billed"]
+  X3 --> GR["ERP sync: second goods receipt<br/>+200 boxes"]
+  GR --> RE["invoice C re-checked by itself"] --> A3["approved"]

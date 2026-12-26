@@ -2,6 +2,7 @@
 
 Base URL: `http://localhost:8101`. All JSON. CORS allows `http://localhost:3101`.
 Money values are numbers in the document currency (CORD receipts are Indonesian Rupiah, `IDR`, no decimals).
+Approval limits are in the base currency (`INVOICEFLOW_BASE_CURRENCY`, default IDR).
 
 ## Document lifecycle
 
@@ -11,13 +12,24 @@ upload ─► OCR ─► extract (LLM) ─► validate ─► duplicate check �
           ┌──────────────────────────────────────────────────────────────────────┤
           ▼                       ▼                      ▼                       ▼
      needs_review            exception               duplicate               approved (auto, "STP")
-   (low-confidence        (PO / goods-receipt     (same image or same           │
-    field or line)          mismatch)               vendor+total+items)         ▼
+   (low-confidence        (PO / goods-receipt     (same file, same supplier      │   or pending_approval
+    field or line)          mismatch, or a          + number, or same amounts    ▼   (clean, but above the
+                            credit note)            under a new number)              auto-approve limit)
           │  reviewer corrects / approves / rejects                          exported
           └──────────────────────────────► approved ─► exported   (or rejected)
 ```
 
-`status` ∈ `needs_review | exception | duplicate | approved | exported | rejected`
+`status` ∈ `needs_review | exception | duplicate | pending_approval | approved | exported | rejected`
+
+**Who may act.** Every write names a `reviewer`, one of the user ids from `GET /api/users`
+(default `ap-clerk`, role clerk; `finance-manager`, role manager). An unknown id gets 403. A
+clerk approves up to the clerk limit and never an exception or a possible duplicate (403); a
+manager may override with `override_reason`, but not on a document they corrected (403). There
+is no login: the id is trusted (DECISIONS.md D21).
+
+**Concurrent edits.** Every write may send `expected_version` (the `version` it last saw). If
+the document changed since, the API answers 409 and the client should reload. Every human action
+bumps `version`.
 
 ## Endpoints
 
@@ -27,20 +39,22 @@ upload ─► OCR ─► extract (LLM) ─► validate ─► duplicate check �
 | GET | `/api/stats` | – | `Stats` |
 | GET | `/api/samples` | – | `Sample[]` real CORD receipts available to ingest |
 | POST | `/api/documents/from-sample` | `{"sample_id": "cord-test-007", "po_number": null}` | `DocumentDetail` |
-| POST | `/api/documents` | multipart: `file` (png/jpg), optional `po_number` | `DocumentDetail` |
+| POST | `/api/documents` | multipart: `file` (png/jpg/pdf), optional `po_number` | `DocumentDetail`; 413 over 15 MB, 40 megapixels or 10 PDF pages; 415 for anything else |
 | GET | `/api/documents?status=needs_review` | – | `DocumentSummary[]` (newest first; `status` optional) |
-| GET | `/api/review-queue` | – | `DocumentSummary[]` with status `needs_review`, `exception` or `duplicate`, lowest confidence first |
+| GET | `/api/review-queue` | – | `DocumentSummary[]` with status `needs_review`, `exception`, `duplicate` or `pending_approval`, lowest confidence first |
 | GET | `/api/documents/{id}` | – | `DocumentDetail` |
 | GET | `/api/documents/{id}/image` | – | the image bytes |
-| PATCH | `/api/documents/{id}/fields/{name}` | `{"value": "123000", "reviewer": "ap-clerk"}` | `DocumentDetail` (re-validated + re-matched) |
-| PATCH | `/api/documents/{id}/line-items/{idx}` | `{"description"?, "quantity"?, "unit_price"?, "amount"?, "reviewer"}` | `DocumentDetail` |
-| POST | `/api/documents/{id}/approve` | `{"reviewer": "ap-clerk", "override_reason": null}` | `DocumentDetail`; 409 if match exception and no `override_reason` |
-| POST | `/api/documents/{id}/reject` | `{"reviewer": "ap-clerk", "reason": "..."}` | `DocumentDetail` |
+| PATCH | `/api/documents/{id}/fields/{name}` | `{"value": "123000", "reviewer": "ap-clerk", "expected_version"?: 3}` | `DocumentDetail` (re-validated + re-matched; supplier or number edits re-run the duplicate check) |
+| PATCH | `/api/documents/{id}/line-items/{idx}` | `{"description"?, "quantity"?, "unit_price"?, "amount"?, "reviewer", "expected_version"?}` | `DocumentDetail` |
+| POST | `/api/documents/{id}/approve` | `{"reviewer": "ap-clerk", "override_reason": null, "expected_version"?}` | `DocumentDetail`; 409 if exception/duplicate and no `override_reason`, or stale version; 403 for role or limit |
+| POST | `/api/documents/{id}/reject` | `{"reviewer": "ap-clerk", "reason": "...", "expected_version"?}` | `DocumentDetail` |
+| GET | `/api/users` | – | `{"base_currency": "IDR", "auto_approve_limit": 25000000, "users": AppUser[]}` |
+| POST | `/api/purchase-orders` | `PurchaseOrderIn[]` | `{"created": n, "updated": n, "rechecked": number[]}`: ERP sync; upserts POs and goods receipts and re-matches documents still waiting on a human whose PO is in the batch or that had no PO |
 | POST | `/api/exports` | `{}` | `ExportBatch` – pushes every `approved` doc to the mock accounting system |
 | GET | `/api/exports` | – | `ExportBatch[]` |
 | GET | `/api/corrections` | – | `Correction[]` |
 | GET | `/api/purchase-orders` | – | `PurchaseOrder[]` |
-| GET | `/mock-erp/bills` | – | bills the mock accounting system has received |
+| GET | `/mock-erp/bills` | – | bills and vendor credits the mock accounting system has received (`type`: `bill` or `vendor_credit`) |
 
 Errors: `{"detail": "message"}` with 4xx.
 
@@ -64,9 +78,12 @@ type Source = {            // citation back to the document
 };
 
 type Field = {
-  name: "subtotal" | "tax" | "service_charge" | "discount" | "total" | "po_number";
+  name: string;            // text: document_type, supplier_name, invoice_number, invoice_date,
+                           //       currency, po_reference; amounts: subtotal, tax, service_charge,
+                           //       discount, total
+  kind: "text" | "amount";
   label: string;
-  value: string | null;    // normalised (numbers as plain digits, e.g. "45500")
+  value: string | null;    // amounts normalised to plain digits ("45500"); a printed "exempt" tax is "0"
   confidence: number;      // 0..1, calibrated (see backend/app/extraction/validate.py)
   needs_review: boolean;
   reasons: string[];       // why confidence was lowered, human-readable
@@ -93,10 +110,13 @@ type MatchLine = {
   invoice_qty: number | null; po_qty: number | null; received_qty: number | null;
   invoice_price: number | null; po_price: number | null;
   status: "ok" | "price_mismatch" | "qty_over_received" | "not_on_po";
+  po_line: number | null;  // index of the PO line it matched
+  billed_before: number;   // quantity already on approved/exported invoices for that PO line
 };
 
 type Match = {
-  status: "matched" | "mismatch" | "no_po" | "pending";
+  status: "matched" | "mismatch" | "no_po" | "pending" | "credit_note";
+  currency: string | null;
   po_number: string | null;
   gr_number: string | null;
   vendor: string | null;
@@ -109,6 +129,8 @@ type DocumentSummary = {
   vendor: string | null; po_number: string | null; total: number | null; currency: string;
   match_status: string; min_confidence: number | null; review_count: number;
   duplicate_of: number | null; created_at: string;
+  document_type: string | null; supplier_name: string | null; invoice_number: string | null;
+  version: number; approved_by: string | null;
 };
 
 type DocumentDetail = DocumentSummary & {
@@ -121,5 +143,8 @@ type DocumentDetail = DocumentSummary & {
 
 type ExportBatch = { id: number; created_at: string; count: number; documents: number[]; erp_bill_ids: string[] };
 type Correction = { id: number; document_id: number; field: string; old_value: string | null; new_value: string | null; reviewer: string; at: string };
-type PurchaseOrder = { po_number: string; vendor: string; total: number; lines: { description: string; quantity: number; unit_price: number }[]; gr_number: string | null };
+type PurchaseOrder = { po_number: string; vendor: string; currency: string; total: number; lines: { description: string; quantity: number; unit_price: number }[]; gr_number: string | null };
+type PurchaseOrderIn = { po_number: string; vendor: string; currency?: string; lines: { description: string; quantity: number; unit_price: number }[];
+                         gr_number?: string | null; gr_lines?: { description: string; received_qty: number }[] };
+type AppUser = { id: string; name: string; role: "clerk" | "manager" | string; approval_limit: number | null };
 ```

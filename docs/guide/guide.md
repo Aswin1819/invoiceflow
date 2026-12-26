@@ -69,11 +69,13 @@ runs, and the tests and evals run offline.
 | Path | What is there |
 |---|---|
 | `backend/app/` | The application code |
-| `backend/tests/` | 59 tests and three committed real receipts |
+| `backend/tests/` | 90 tests and three committed real receipts |
 | `web/` | The Next.js frontend |
-| `scripts/` | Fetch the dataset, derive POs, copy test fixtures |
+| `scripts/` | Fetch the dataset, derive POs, copy test fixtures, draw and run the AP scenarios |
+| `scenarios/` | The eight scenario invoices, their POs, and the last real run's results |
 | `evals/` | Evaluation runner, report, CI gate files, promptfoo suite |
 | `docs/API.md` | The HTTP contract between web and backend |
+| `docs/scenarios.md`, `docs/edge-cases.md` | The real-world scenarios and the edge-case table |
 | `DECISIONS.md` | Every significant choice, with the options scored |
 
 # 3. How data flows end to end
@@ -154,6 +156,14 @@ citation is.
 Using it keeps the evaluation about extraction, not about which OCR engine was installed, and it
 needs no native binaries on Windows. `OcrProvider` is a small interface; a production system
 would plug Textract or Azure Document Intelligence in here.
+
+*And for every other document?* A supplier invoice is not in CORD, so `OcrService` falls back to
+**RapidOCR**, a local engine that installs with pip. It returns one box per piece of text, and
+`group_lines()` puts boxes at the same height into one printed line. On a tilted phone photo
+"the same height" is wrong: the item name on the left sits higher than its amount on the right.
+So the code measures the tilt from the engine's rotated boxes and straightens the rows first
+(section 8, S6, shows the bug this fixed). PDFs are rendered page by page and stacked into one
+tall image, so the same code handles them.
 
 ## The prompt and the schema: `extraction/prompt.py`, `extraction/schema.py`
 
@@ -236,35 +246,47 @@ is why `validate.py` stores the grounding result separately (`grounded_confidenc
 
 ![Finding the PO: typed PO number wins, otherwise best similarity score](diagrams/06a-find-po.png)
 
-**Finding the PO.** Receipts carry no PO number. If the uploader typed one, we use it. If not,
-every PO is scored by how well its line names overlap the invoice's (word-level Jaccard),
-in both directions. A line's score is halved when its unit price differs by more than 5%: two
+**Finding the PO.** If the uploader typed a PO number, we use it. If the invoice prints one that
+exists, we use that. Otherwise (receipts carry none) every PO is scored by how well its line names overlap the invoice's (word-level Jaccard, ignoring
+units and spaces lost in OCR, so "Takeawaybox750ml" equals "Takeaway box 750 ml"), in both
+directions. A line's score is halved when its unit price differs by more than 5%: two
 shops often sell an "Iced Tea", and the price is what tells them apart. The best score becomes
 the confidence of the `po_number` field, so a shaky auto-match goes to review like any other
 doubtful value.
 
 ![Checking each invoice line against the PO and the goods receipt](diagrams/06b-check-lines.png)
 
-**Checking lines.** Each invoice line must match a PO line. Its unit price must be within 1%.
-Its quantity must not exceed what was received. Goods-receipt lines are paired with PO lines **by
+**Checking lines.** Each invoice line must match a PO line. Its unit price must be within 1% of
+the PO price (exactly 1% passes). Its quantity, plus what earlier approved invoices already
+billed on that PO line, must not exceed what was received. The invoice currency must be the
+PO's currency. Goods-receipt lines are paired with PO lines **by
 position**, not by name, because one PO can list the same item twice. An invoice with no line
 items cannot pass: there is nothing to compare, so it goes to a human.
 
 ## Review and corrections: `pipeline.py`
 
-![Review loop: edit, revalidate, rematch, route; approve needs a reason for exceptions; export](diagrams/07-review.png)
+![Review loop: edit, revalidate, rematch, route; approval checks the version and the role; export](diagrams/07-review.png)
 
 - Every edit writes a row to `corrections` (old value, new value, old confidence, reviewer).
   That table is the raw material for calibrating thresholds later.
 - Editing an approved (not yet exported) invoice re-opens it.
 - Approving an invoice whose match failed, or a possible duplicate, returns HTTP 409 unless an
   `override_reason` is given. The reason is stored in the audit trail.
+- **Who may approve.** Users and roles come from settings (`ap-clerk` is a clerk,
+  `finance-manager` a manager). A clerk approves clean invoices up to IDR 25M. Only a manager
+  overrides an exception or a duplicate, and never on an invoice they corrected themselves
+  (segregation of duties: the person who changes the numbers does not also sign off the
+  exception). Clean invoices above the auto-approve limit wait as `pending_approval`. There is no
+  login: the API trusts the user id, which is the first thing to change before real use.
+- **Two people at once.** Every human action bumps the document's `version`. The web app sends
+  the version it is showing; if someone else changed the invoice meanwhile, the API answers 409
+  and the page reloads. Nothing is silently overwritten.
 - Exported and rejected documents cannot be edited.
 
 ## Export: `erp.py`
 
 `MockErp` pretends to be NetSuite or Xero. It has its own table and assigns its own bill ids.
-Each bill is sent with the idempotency key `invoiceflow-<document id>`. If an export crashes
+Each bill (or vendor credit, for a credit note) is sent with the idempotency key `invoiceflow-<document id>`. If an export crashes
 halfway and is re-run, the ERP returns the existing bill instead of booking a second payable.
 This is the property that keeps finance teams trusting automation.
 
@@ -307,7 +329,7 @@ The full reasoning is in `DECISIONS.md`. The short version:
 | Decision | Chosen | Main reason | Cost of the choice |
 |---|---|---|---|
 | Dataset | CORD-v2 test | Line items + word boxes, open licence | No vendor or date fields |
-| OCR | Dataset OCR, pluggable | Clean eval, no native installs | New images get no citations |
+| OCR | Dataset OCR, then local RapidOCR | Clean eval; any invoice still gets citations | ~100 MB of dependencies, CPU time |
 | Citations | Model cites token ids | Exact and checkable | Needs OCR tokens |
 | Confidence | Self-report + checks | Explainable, independent evidence | Hand-tuned caps |
 | Output format | JSON schema (structured outputs) | Readable contract, validated | — |
@@ -316,6 +338,9 @@ The full reasoning is in `DECISIONS.md`. The short version:
 | Routing order | Duplicate → review → exception | Fix data before blaming suppliers | — |
 | PO lookup | Jaccard + price | Explainable, fixed real failures | Same name + price is ambiguous |
 | Derived POs | Seeded, injected scenarios | Gives match logic a real score | Not real supplier data |
+| Roles | Clerk and manager from settings, no login | Real approval rules without an identity provider | Anyone can claim any id |
+| Two reviewers | Version number, 409 on a stale save | No locks to clean up | Clients that skip the version get last-write-wins |
+| Credit notes | Own path, always a human, vendor credit | Never paid by mistake | Not yet linked to the invoice it reduces |
 | Storage | Rows; SQLite or Postgres | Queryable corrections | — |
 | Export | Idempotency key per document | Never double-book | — |
 | Evals | Own runner + promptfoo | Corpus metrics + per-case view | Two tools to know |
@@ -385,7 +410,7 @@ cd backend
 ..\.venv\Scripts\python -m pytest
 ```
 
-59 tests, all offline. They use three real CORD receipts committed under
+90 tests, all offline. They use three real CORD receipts committed under
 `backend/tests/fixtures/`. A helper, `oracle_reply()`, builds a *perfect* model reply from the
 labels; most API tests start from it and break one thing (a misread total, a missing citation, a
 wrong line amount) to check the system reacts correctly.
@@ -414,19 +439,20 @@ through `evals/promptfoo/provider.py`.
 # 7. Eval results, explained
 
 Two runs. **Real Claude**: `claude-opus-5-5` through the Claude Code CLI on the user's
-subscription, OCR text only, effort `low`, on the first 40 test receipts (40 calls, 0 errors).
+subscription, OCR text only, effort `low`, on the first 40 test receipts (40 calls, 0 errors),
+re-recorded on 2026-12-26 after the prompt gained supplier, number, date, currency and PO number.
 **Offline**: the fake client on all 100 receipts. The fake is the regex baseline wearing an LLM's
 confidence, so its column shows the pipeline, not Claude.
 
 | Metric | Baseline (40) | **Real Claude (40)** | Baseline (100) | Fake client (100) |
 |---|---|---|---|---|
 | Header field accuracy, printed fields | 80.0% | **98.9%** | 80.8% | 80.8% |
-| Header field accuracy, incl. correctly absent | 90.0% | 96.0% | 91.2% | 91.2% |
-| Line-item F1 | 79.6% | **89.3%** | 80.4% | 80.4% |
-| Docs fully correct | 42.5% | 62.5% | 40.0% | 40.0% |
-| Auto-accepted values | 34.1% | **87.3%** | 32.0% | 79.2% |
-| Errors among auto-accepted values | 6.8% | **2.6%** | 3.7% | 5.4% |
-| 3-way match accuracy | 56.4% | **82.0%** | 59.6% | 59.6% |
+| Header field accuracy, incl. correctly absent | 90.0% | 96.5% | 91.2% | 91.2% |
+| Line-item F1 | 79.6% | **89.8%** | 80.4% | 80.4% |
+| Docs fully correct | 42.5% | 65.0% | 40.0% | 40.0% |
+| Auto-accepted values | 34.1% | **87.7%** | 32.0% | 79.2% |
+| Errors among auto-accepted values | 6.8% | **3.0%** | 3.7% | 5.4% |
+| 3-way match accuracy | 56.4% | **84.6%** | 59.6% | 59.6% |
 | 3-way match accuracy on gold lines | 94.9% | 94.9% | 96.0% | 96.0% |
 
 How to read each line:
@@ -437,48 +463,208 @@ How to read each line:
 - **Line-item F1.** A predicted line counts as right when its amount equals a true line's amount
   and the names share a word. F1 balances missed lines and invented ones.
 - **Docs fully correct.** Every field and every line right. A strict number: about 40% for
-  regex, 62.5% for Claude.
-- **Auto-accepted and errors among them.** The pair from section 1. Claude lets 87% of values
-  through with no human, against 34% for regex, and only 2.6% of them are wrong (regex: 6.8%).
+  regex, 65% for Claude.
+- **Auto-accepted and errors among them.** The pair from section 1. Claude lets 88% of values
+  through with no human, against 34% for regex, and only 3.0% of them are wrong (regex: 6.8%).
   The first scoring was 92% through with 6.0% wrong. Most of those errors were zero-amount
   modifier lines (a sauce under a priced item) that the sum check had lifted to 0.95, though a
   zero adds nothing to a sum. Capping such lines, and a stricter 0.95 threshold for discount,
-  traded 5 points of automation for less than half the errors, measured on the same cached
-  replies. Of the 7 values still wrong, one was read correctly but is missing from the CORD
+  traded 5 points of automation for less than half the errors (2.6%), measured on the same
+  cached replies. Re-recording the replies with the longer prompt gave 3.0%: 8 wrong values
+  instead of 7, within the noise of two runs on 40 receipts. Of the 8, one was read correctly but is missing from the CORD
   labels (a TOTAL that CORD files under another key).
 - **The fake column.** It differs from the baseline only because the fake claims higher
   confidence: same values, more of them auto-accepted, more errors slip through.
 - **Match accuracy on gold lines (96%).** The matcher run on the *true* lines. This isolates the
   matcher: the remaining 4% are genuinely ambiguous cases (two receipts with the same items at
   the same price).
-- **Match accuracy on extracted lines.** Regex lines: 56–60%. Claude's lines: 82%. The gap to
+- **Match accuracy on extracted lines.** Regex lines: 56–60%. Claude's lines: 85%. The gap to
   the gold-line score is caused by extraction errors, and Claude closes most of it.
 
 **Per field**, the baseline is weakest on discounts (1 of 4 right in the 40). Discount lines are
 printed in many styles: "-60.000", "(0)", "Disc". Claude got all 4, and every total.
 
 **Cost and latency.** The run used the subscription, so there is no per-call dollar figure:
-about 2,300 input and 370 output tokens per receipt, which at Sonnet 5.6 API prices would be
-roughly $0.008. Latency was 11 s at p50 and 50 s at p95. Most of that is the CLI starting up
-and a subscription shared by several sessions during the run, so do not read it as API latency.
+about 3,300 input and 570 output tokens per receipt, which at Sonnet 5.6 API prices would be
+roughly $0.012. Latency was 10 s at p50 and 12 s at p95. Most of that is the CLI starting up,
+so do not read it as API latency.
 
 **CI.** The 40 replies are cached in `evals/cache/`. CI re-scores them (`--llm replay --limit 40`)
 against `evals/gate.claude.json`, whose floors sit just under these numbers: no calls, no cost.
 
-# 8. What is stubbed, and why
+# 8. Real-world scenarios
+
+The eval in section 7 uses shop receipts. A real accounts-payable (AP) team sees something
+else: supplier invoices, credit notes, foreign currency, phone photos, PDFs, and two people
+working one queue. This chapter plays one month end of an invented company through the real
+system, with real Claude, and shows what happens in each case.
+
+**The company.** Nusa Rasa Group runs restaurants in Jakarta and one in Singapore. Its books are
+in rupiah (IDR). Two people work the AP queue:
+
+| Person | Does | May approve |
+|---|---|---|
+| AP clerk | Uploads, fixes misread values, approves clean invoices, rejects bad ones | Up to IDR 25 million. Never an exception or a possible duplicate. |
+| Finance manager | Signs off big invoices and exceptions | Any amount. Exceptions with a written reason, but not on an invoice they edited. |
+
+**How it was run.** `scripts/make_scenarios.py` draws the invoices (suppliers, POs and numbers are
+all invented). `scripts/run_scenarios.py` plays every step through the same HTTP API the web app
+uses, as the clerk or the manager. The purchase orders and goods receipts arrive the way an ERP
+would send them: `POST /api/purchase-orders`.
+
+**Result of the last run: 24 of 24 steps behaved as a real AP team would expect.** The table below tells each story in one line. The
+diagrams that follow show how each case flows.
+
+| # | What happens in real life | What InvoiceFlow+ did |
+|---|---|---|
+| S1 | A perfect invoice: matches the PO and the delivery | Approved with nobody touching it |
+| S2 | The supplier charged 6.9% more for chicken | Exception naming the line; clerk blocked; manager approved with a reason |
+| S3 | Only 300 of 500 boxes arrived, but all 500 were billed | Held; corrected invoice approved; the rest held until the boxes arrived, then released by itself |
+| S4 | The same bill sent again with a new number | Held as a duplicate. Another supplier's invoice with the same number was not held |
+| S5 | A Singapore-dollar invoice worth IDR 58.9M | Waited for the manager; clerk refused; a stale save got "reload" |
+| S6 | A blurry, tilted phone photo | Doubtful values flagged with reasons; after the clerk's fixes, approved |
+| S7 | A credit note | Never paid; exported as a vendor credit |
+| S8 | A 2-page PDF with no PO number | Both pages read; PO found from the lines; approved |
+
+## S1. A perfect invoice pays itself
+
+![S1: a clean invoice is read, checked, matched and approved with no human](diagrams/09-s1-clean.png)
+
+This is the case that pays for the product. Three independent checks agree: the arithmetic on
+the page, the PO, and the goods receipt. The amount is under the auto-approve limit, so no one
+needs to look. If any check had failed, the invoice would have stopped.
+
+## S2. The supplier charged more than agreed
+
+![S2: a price above tolerance goes to the manager, not the clerk](diagrams/10-s2-price.png)
+
+Two details matter. First, the tolerance is 1% **of the PO price**, and exactly 1% passes. The
+shallots at 40,400 against 40,000 go through; 40,401 would not. Before this pass, the rule
+measured against the larger of the two prices and added a flat 1.00, so it let small overcharges
+slip. Second, approving a price exception is a **manager** decision, so the clerk's attempt is
+refused with a clear message.
+
+## S3. Only part of the order arrived
+
+![S3: partial delivery, a corrected invoice, and a late goods receipt](diagrams/11-s3-partial.png)
+
+This scenario found two bugs. **Bug 1:** each invoice was compared with the goods receipt on its
+own, so two invoices for 300 and 200 boxes both passed against 300 received. Now the match adds
+up what earlier approved invoices already billed on that PO line. **Bug 2:** when the rest of the
+boxes arrived, the held invoice stayed in the queue until someone edited it. Now the ERP sync
+re-checks waiting invoices, and this one approves itself. A third problem showed up only with
+real OCR: "Takeawaybox750ml" (spaces lost) did not match "Takeaway box 750 ml" on the PO. Names
+are now compared with spaces, units and punctuation ignored, but product codes such as
+"HPL754DR" are kept whole.
+
+## S4. The same bill, twice
+
+![S4: duplicate rules, strongest evidence first](diagrams/12-s4-duplicate.png)
+
+A real AP team identifies a bill by **supplier + invoice number**. Before this pass the system
+did not read either, so it could only compare amounts. That held innocent suppliers who share a
+price list, and it could not tell "same number, different supplier" from a real re-send. Now
+there are three rules, strongest first, and the reason on the screen names both invoice numbers.
+
+## S5. A foreign-currency invoice above the clerk's limit
+
+![S5: approval limits in the base currency, and a stale save refused](diagrams/13-s5-fx-limit.png)
+
+The invoice is checked in **its own** currency (SGD, to the cent) but the limit is in **rupiah**,
+converted with a configured rate. The last two messages show optimistic locking: every human
+action bumps a version number. A save from a screen opened before the manager's approval carries
+the old number, so it is refused instead of silently undoing the approval.
+
+## S6. A phone photo of a crumpled invoice
+
+![S6: a photo flows through OCR, checks and the match, so a misread is caught twice](diagrams/14-s6-photo.png)
+
+**This is the scenario that found the most interesting bug.** On the tilted photo, OCR put each
+item name next to the amount of the row below ("Carrots ... 240,000" instead of 480,000). Claude
+followed the OCR rows. Every line still multiplied out and the lines still added up to the
+subtotal, so the arithmetic check could not see the problem. The 3-way match did: every price
+disagreed with the PO, so the invoice became an exception and nothing wrong would be paid. The
+fix is in the OCR step: the OCR engine returns rotated boxes, so the code measures the page tilt
+and straightens the rows before grouping words into lines. The lesson: **arithmetic proves that
+numbers are consistent, not that they belong to the right item.** That is why the PO match is a
+separate, independent check.
+
+## S7. A credit note
+
+![S7: credit notes never go through the PO match and export as vendor credits](diagrams/15-s7-credit.png)
+
+Before this pass, a credit note looked like a small invoice: it could match a PO, be
+auto-approved and be exported as a bill to **pay**. Now Claude reads the document type, and a
+credit note takes its own path. It always goes to a human, and the ERP receives a `vendor_credit`.
+
+## S8. A two-page PDF with no PO number
+
+![S8: PDF pages stacked into one image; the PO found from the lines](diagrams/16-s8-pdf.png)
+
+Stacking the pages into one tall image is a deliberate shortcut. OCR, citations and the viewer
+all work unchanged, and the total on page 2 is still cited with a box. The PO is found the same
+way as for any receipt without a PO number: by item names and prices.
+
+## Edge cases, in plain English
+
+The full table, with test names, is in `docs/edge-cases.md`. In short:
+
+| Situation | What happens now | Changed in this pass? |
+|---|---|---|
+| Same file uploaded twice | Held as a duplicate | No, already right |
+| Same bill, new invoice number | Held; reason names both numbers | Yes |
+| Same number from a different supplier | Not held; noted | Yes |
+| Same amounts from two suppliers | Not held | Yes (was held) |
+| Total off by 0.9% | Flagged (only rounding is forgiven now) | Yes (1% was forgiven) |
+| Tax printed as "exempt" | Read as 0, not flagged | Yes |
+| Price exactly 1% over the PO | Passes; one rupiah more fails | Yes |
+| Two part-invoices billing more than arrived | Second one held | Yes |
+| Goods arrive after the invoice | Invoice released by itself | Yes |
+| Invoice currency differs from the PO | Exception | Yes |
+| No PO number printed | PO found from the lines | No, already right |
+| PO number printed but unknown | Flagged; never silently swapped | Yes |
+| Phone photo, tilted | Rows straightened; doubtful values flagged | Yes |
+| PDF, several pages | Read as one document (up to 10 pages) | Yes (PDFs were refused) |
+| Not an invoice at all | Sent to a human | Yes (could be approved) |
+| Not an image or PDF; over 15 MB; over 40 megapixels | Refused (415 / 413) | Partly (pixel limit is new) |
+| Claude times out or returns broken JSON | Retried once, then sent to a human | No, already right |
+| Clean invoice above IDR 25M | Waits for a manager | Yes |
+| Clerk approves above limit, or overrides | Refused, with the reason | Yes |
+| Manager overrides their own edit | Refused (segregation of duties) | Yes |
+| Two people edit the same invoice | The late save gets "reload" | Yes |
+| Real login (SSO) | Not built: the user id is trusted | Deferred |
+| Vendor name vs PO vendor | Not checked | Deferred |
+
+## Before and after, in numbers
+
+| Measure | Before this pass | After |
+|---|---|---|
+| Scenario steps that behaved as a real AP team expects | 0 of 24 (no invoice outside the dataset could be read) | 24 of 24 (after four bugs found in three earlier runs) |
+| Tests | 59 | 90 |
+| Real-Claude eval (40 receipts): auto-accepted / wrong among them | 87.3% / 2.6% | 87.7% / 3.0% |
+| Real-Claude eval: 3-way match accuracy | 82.0% | 84.6% |
+
+The eval was re-recorded because the prompt changed (it now asks for supplier, number, date,
+currency and PO number). One more value out of about 270 was wrong in the new replies. That is
+within the noise of two runs of the same model on 40 receipts, and it is still under the 3% CI
+ceiling, but it sits right at it.
+
+# 9. What is stubbed, and why
 
 | Item | State | Why |
 |---|---|---|
 | Real Claude on all 100 receipts | 40 measured | Kept to ~40 calls to respect the shared subscription |
 | Purchase orders and goods receipts | Derived from receipts | No public dataset pairs receipts with POs |
 | Accounting system | Mock with real idempotency | A real ERP connector needs an account and a sandbox |
-| OCR for new images | None; vision-only fallback | No OCR engine installed; seam is `OcrProvider` |
-| Vendor, date, invoice number | Not extracted | CORD anonymises them |
-| PDFs, multi-page | Not supported | Receipts are single images |
-| Authentication | None; reviewer is a fixed name | Out of scope for a demo |
+| OCR for new images | Local RapidOCR (CPU) | Managed OCR needs a cloud account; same seam |
+| Vendor, date, invoice number | Read and grounded; measured only on 8 synthetic invoices | CORD anonymises them |
+| PDFs, multi-page | Up to 10 pages, stacked into one image | A paged viewer is later work |
+| Authentication | Roles and limits enforced; user id trusted (no login) | SSO needs an identity provider |
+| Exchange rates | Static table, for approval limits only | A rates feed is an integration |
+| Docker image | Dockerfile updated for OCR libraries, not rebuilt in this pass | Docker was kept stopped |
 | CI workflow | Written, not run on GitHub | Nothing pushed (by design) |
 
-What *was* verified: all 59 tests on SQLite, and the database tests on Postgres 16 (before the
+What *was* verified: all 90 tests on SQLite (59 before the real-world pass), and the database tests on Postgres 16 (before the
 last round of fixes, while Docker was running); the full browser flow with real Claude (process,
 boxes, review, correct, approve with override, reject a duplicate, export), in light and dark
 mode at desktop and phone width; `docker compose up` (healthy
@@ -486,7 +672,7 @@ services, ingest to export); the real-Claude eval on 40 receipts and its replay 
 eval and the CI gate, including that it fails when a metric drops; the promptfoo suite; the web
 production build.
 
-# 9. Talking about it in an FDE interview
+# 10. Talking about it in an FDE interview
 
 Keep answers short. Lead with the customer outcome, then the mechanism.
 
@@ -554,7 +740,7 @@ The PO search scans all POs per invoice; that needs an index (by vendor, by amou
 volume. Extraction is one API call per document, so it parallelises easily, and the Batch API
 halves the price for overnight runs.
 
-# 10. Exercises: learn by doing
+# 11. Exercises: learn by doing
 
 ## Rebuild the matcher by hand
 

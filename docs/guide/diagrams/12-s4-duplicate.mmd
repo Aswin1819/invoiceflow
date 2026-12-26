@@ -1,0 +1,8 @@
+flowchart TB
+  A["Bersih Selalu INV-0912: approved, paid"] --> B["Two weeks later: INV-0927<br/>same lines, same total"]
+  B --> Q1{{"1. Same file?"}}
+  Q1 -- no --> Q2{{"2. Same supplier and same number?"}}
+  Q2 -- no --> Q3{{"3. Same amounts, type and currency,<br/>supplier not different?"}}
+  Q3 -- yes --> D["duplicate: possible re-send of #6 (INV-0912)<br/>clerk rejects it"]
+  C["Sumber Es Kristal also sends INV-0912"] --> Q4{{"Same number,<br/>different supplier"}}
+  Q4 --> N["not a duplicate<br/>noted on the timeline, approved"]

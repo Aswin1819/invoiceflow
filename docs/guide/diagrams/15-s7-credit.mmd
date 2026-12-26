@@ -1,0 +1,6 @@
+flowchart TB
+  U["Credit note CN/SPN/2026/0031, IDR 200,000"] --> T{{"Document type?"}}
+  T -- invoice --> N["normal invoice path"]
+  T -- credit_note --> S["skip the PO match, never auto-approve<br/>exception: a human always decides"]
+  S --> A["clerk approves (within the clerk limit)"]
+  A --> E["exported as a vendor_credit<br/>(money the supplier owes us)"]

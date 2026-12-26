@@ -1,0 +1,9 @@
+flowchart TB
+  U["Invoice uploaded: Kopi Gunung Mas, IDR 9,157,500<br/>Claude reads it, every value cited"] --> C{{"Does it add up?<br/>lines = subtotal, + PPN = total"}}
+  C -- no --> NR["needs_review"]
+  C -- yes --> P["Printed PO-NR-2026-0101<br/>found in the ERP data"]
+  P --> M{{"Invoice = PO = goods receipt?"}}
+  M -- no --> EX["exception"]
+  M -- yes --> L{{"Under the IDR 25M<br/>auto-approve limit?"}}
+  L -- no --> PA["pending_approval"]
+  L -- yes --> A["approved by 'auto'<br/>then one ERP bill at month end"]

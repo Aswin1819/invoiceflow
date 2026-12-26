@@ -1,14 +1,16 @@
 flowchart TB
-  Q([Review queue<br/>needs_review · exception · duplicate]) --> O["Reviewer opens the document<br/>sees boxes + reasons"]
+  Q([Review queue<br/>needs_review · exception · duplicate · pending_approval]) --> O["Reviewer opens the document<br/>sees boxes + reasons"]
   O --> A{"Action"}
   A -- "edit a field or line" --> C["Save correction<br/>log old → new in corrections"]
   C --> RV["revalidate: re-run arithmetic<br/>human values are locked"]
   RV --> RM["rematch against PO"]
   RM --> RT["route again"]
   RT --> Q
-  A -- approve --> P{"Exception or duplicate?"}
-  P -- "yes, no reason" --> E409["409: override reason required"]
-  P -- "no, or reason given" --> AP["approved<br/>reason kept in audit trail"]
+  A -- approve --> V{"Screen up to date?<br/>(version)"}
+  V -- no --> E409["409: reload"]
+  V -- yes --> P{"Allowed for this role?<br/>limit · override · own edits"}
+  P -- no --> E403["403 with the reason"]
+  P -- yes --> AP["approved<br/>reason kept in audit trail"]
   A -- reject --> RJ["rejected<br/>locked from edits"]
   AP --> X["POST /api/exports"]
   X --> K["MockErp.create_bill<br/>idempotency key invoiceflow-&lt;id&gt;"]

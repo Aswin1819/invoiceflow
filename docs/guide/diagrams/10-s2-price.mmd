@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant S as Supplier invoice
+  participant IF as InvoiceFlow+
+  participant C as AP clerk
+  participant M as Finance manager
+  S->>IF: chicken 62,000/kg (PO 58,000), shallots 40,400 (PO 40,000)
+  IF->>IF: chicken +6.9%: over the 1% tolerance
+  IF->>IF: shallots +1.0%: exactly at the limit, OK
+  IF-->>C: exception: "Chicken breast: invoiced 62,000 vs PO 58,000"
+  C->>IF: approve with override
+  IF-->>C: 403: only a finance manager can override
+  M->>IF: approve, reason "supplier will credit the difference"
+  IF-->>M: approved, reason kept in the audit trail

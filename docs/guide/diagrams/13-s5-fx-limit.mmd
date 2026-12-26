@@ -1,0 +1,14 @@
+sequenceDiagram
+  participant IF as InvoiceFlow+
+  participant C as AP clerk
+  participant M as Finance manager
+  IF->>IF: read "S$" so SGD, match in SGD to the cent
+  IF->>IF: SGD 4,905 x 12,000 = IDR 58.9M, above 25M
+  IF-->>C: pending_approval ("Awaiting manager")
+  Note over C: clerk opens the invoice (version 4)
+  C->>IF: approve
+  IF-->>C: 403: IDR 58,860,000 is above your limit of IDR 25,000,000
+  M->>IF: approve
+  IF-->>M: approved (version 5)
+  C->>IF: save an edit from the old screen (version 4)
+  IF-->>C: 409: changed by someone else, reload

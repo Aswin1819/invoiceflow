@@ -7,9 +7,14 @@ also catches duplicates and sends anything doubtful to a human review queue. Rev
 corrections are logged, and approved invoices are exported to a (mock) accounting system with
 idempotent writes.
 
-> **Results on 40 real receipts with Claude:** 98.9% header-field accuracy, 87.3% of values
-> auto-accepted with no human touch (2.6% of those wrong), 82% 3-way-match accuracy, against
+> **Results on 40 real receipts with Claude:** 98.9% header-field accuracy, 87.7% of values
+> auto-accepted with no human touch (3.0% of those wrong), 84.6% 3-way-match accuracy, against
 > 80.0% / 34.1% (6.8% wrong) / 56.4% for an OCR + regex baseline. Details in [Evaluate](#evaluate).
+>
+> **Eight real-world AP scenarios** (perfect match, price creep, partial delivery, a re-sent
+> duplicate, an SGD invoice above the clerk's limit, a phone photo, a credit note, a 2-page PDF
+> with no PO number) run end to end with real Claude: see [`docs/scenarios.md`](docs/scenarios.md)
+> and the edge-case table in [`docs/edge-cases.md`](docs/edge-cases.md).
 
 ![Review screen: the receipt with a box around every cited value, next to the extracted fields](docs/images/document-review.jpg)
 
@@ -44,16 +49,29 @@ upload ─► OCR tokens ─► Claude extraction ─► validate ─► duplica
 - **Calibrated confidence.** The model's own confidence is capped when a value isn't grounded
   or the arithmetic fails (lines ≠ subtotal, subtotal + tax ≠ total). It is lifted when an
   independent check passes. Every cap gives a reason, shown in the UI.
-- **3-way match.** Unit price within 1% of the PO. Invoiced quantity no more than received.
-  Every line must be on the PO. The PO is found automatically by line similarity and price, or
-  taken from the PO number the uploader typed.
-- **Duplicates.** Either an identical file, or the same total and line amounts as an earlier
-  invoice.
+- **Who sent it.** Besides amounts, Claude reads the document type (invoice, credit note,
+  receipt, other), supplier, invoice number, date, currency and printed PO number, each grounded
+  in the cited text like the amounts.
+- **3-way match.** Unit price within 1% of the PO price (exactly 1% passes). Invoiced quantity,
+  plus what earlier approved invoices already billed on that PO line, no more than received.
+  Every line must be on the PO, and the currency must match. The PO is the one the uploader
+  typed, else the one printed on the invoice, else found by line similarity and price.
+- **Duplicates.** An identical file; the same invoice number from the same supplier; or the
+  same amounts re-sent under a new number. The same number from a *different* supplier is noted,
+  not held.
+- **Roles and limits.** An AP clerk approves clean invoices up to IDR 25M; a finance manager
+  approves above that and overrides exceptions, but not on an invoice they corrected themselves.
+  Clean invoices above the auto-approve limit wait as "awaiting manager". Foreign amounts are
+  converted for the limits only.
 - **Review.** A queue sorted by lowest confidence. You can edit fields and lines inline; each
-  edit is logged in `corrections` and re-runs the checks. Approving an exception or a duplicate
-  needs an override reason, which goes into the audit trail.
-- **Export.** One bill per invoice, sent with an idempotency key, so re-running an export never
-  double-books.
+  edit is logged in `corrections` and re-runs the checks. Two people on one invoice: a save from
+  an out-of-date screen gets "changed by someone else; reload" (409), never a silent overwrite.
+- **Credit notes** never go through the PO match or auto-approval, and export as vendor credits.
+- **Input.** PNG, JPEG and PDF (up to 10 pages, stacked into one image). Documents outside the
+  dataset are read by a local OCR engine (RapidOCR), so they get citation boxes too.
+- **ERP sync and export.** `POST /api/purchase-orders` loads POs and goods receipts and
+  re-checks invoices that were waiting on them. Export sends one bill or vendor credit per
+  document with an idempotency key, so re-running an export never double-books.
 
 ## Data: real, plus one derived layer
 
@@ -86,7 +104,7 @@ text at 4.5:1 or better, and focus rings and form-field borders at 3:1 or better
 |---|---|---|
 | API | `backend/app/main.py` (FastAPI) | thin HTTP layer; contract in [`docs/API.md`](docs/API.md) |
 | Pipeline | `backend/app/pipeline.py` | **start reading here**: ingest, route, corrections, approve |
-| OCR | `backend/app/ocr.py` | `CordOcrProvider`: looks images up by hash; the seam for Textract and the like |
+| OCR | `backend/app/ocr.py` | CORD lookup by image hash, then local RapidOCR; the seam for Textract and the like |
 | Extraction | `backend/app/extraction/` | `prompt.py`, `schema.py`, `llm.py` (Claude Code / Anthropic / Fake / Replay), `validate.py`, `baseline.py` |
 | Matching | `backend/app/matching.py` | PO lookup + 3-way match |
 | Export | `backend/app/erp.py` | mock ERP with idempotency keys |
@@ -192,23 +210,26 @@ match accuracy (on extracted lines and on ground-truth lines), cost per document
 latency, all next to the OCR + regex baseline.
 
 **Current numbers: real Claude, 40 receipts.** `claude-opus-5-5` through the Claude Code CLI on
-the user's subscription (OCR text only, effort `low`), first 40 test receipts, 2026-12-25:
+the user's subscription (OCR text only, effort `low`), first 40 test receipts, re-recorded
+2026-12-26 after the prompt gained the text fields:
 
 | Metric | OCR + regex baseline | Real Claude |
 |---|---|---|
 | Header field accuracy (printed fields) | 80.0% | **98.9%** |
-| Line-item F1 | 79.6% | **89.3%** |
-| Docs fully correct | 42.5% | 62.5% |
-| Auto-accepted (no human) | 34.1% | **87.3%** |
-| Errors among auto-accepted values | 6.8% | **2.6%** |
-| 3-way match accuracy | 56.4% | **82.0%** (94.9% on gold lines) |
-| Latency p50 / p95 | — | 11 s / 50 s (CLI start-up, shared subscription) |
-| Tokens per receipt | — | ~2,300 in / ~370 out (subscription, no per-call $) |
+| Line-item F1 | 79.6% | **89.8%** |
+| Docs fully correct | 42.5% | 65.0% |
+| Auto-accepted (no human) | 34.1% | **87.7%** |
+| Errors among auto-accepted values | 6.8% | **3.0%** |
+| 3-way match accuracy | 56.4% | **84.6%** (94.9% on gold lines) |
+| Latency p50 / p95 | — | 10 s / 12 s (CLI start-up, shared subscription) |
+| Tokens per receipt | — | ~3,300 in / ~570 out (subscription, no per-call $) |
 
 40 calls, 0 errors. The first scoring auto-accepted 92.2% with 6.0% wrong; most of those were
 zero-amount modifier lines that the sum check had wrongly vouched for. A rule for those lines and
 a stricter discount threshold (per-field thresholds, `INVOICEFLOW_FIELD_THRESHOLDS`) brought it to
-2.6%, re-scored from the same cached replies with no new calls. One remaining "error" is a value
+2.6%, re-scored from the same cached replies with no new calls. Re-recording all 40 replies with
+the longer prompt gave 3.0% (8 values instead of 7): within run-to-run noise on 40 receipts,
+and right at the CI ceiling. One remaining "error" is a value
 Claude read correctly that the CORD labels leave out; see the notes in
 [`evals/report.md`](evals/report.md). The offline
 numbers on all 100 receipts (fake client, not Claude) are in
@@ -226,15 +247,20 @@ goes missing). Without a cache it gates the offline pipeline with `evals/gate.js
 
 ## Tradeoffs and limits
 
-- **Receipts, not B2B invoices.** No vendor, invoice number, date or payment terms (CORD
-  anonymises them). The schema and the pipeline are built so those fields can be added.
-- **Single page, PNG/JPEG only.** No PDFs and no multi-page invoices.
-- **New images get no citations** unless an OCR engine is plugged in (see D2 in DECISIONS.md).
+- **Measured on receipts, exercised on invoices.** The metrics come from CORD receipts, which
+  have no supplier, number or date (anonymised). The B2B fields are exercised by the eight
+  synthetic scenarios, not measured at scale.
+- **PDFs are OCRed as images**, even when they have a text layer, and pages are stacked into one
+  tall image rather than shown as pages (D25).
+- **Local OCR is CPU-bound**: 2–5 s a page, plus about 100 MB of dependencies (D19).
 - **The confidence caps are hand-tuned** on this dataset. With real traffic, calibrate them
   from the `corrections` table (exercise 3 in LEARNING.md).
 - **The PO search is O(#POs) per invoice** and uses no "already consumed" state. That is fine
   for a demo, not for 100k open POs.
-- **No authentication.** The reviewer name is a fixed string.
+- **No authentication.** Roles, limits and segregation of duties are enforced, but the API
+  trusts the user id it is sent (the UI's "Acting as" switcher). Put SSO in front before real
+  use (D21).
+- **Static exchange rates**, used only for approval limits (`INVOICEFLOW_FX`).
 - **One API process.** Exports are serialised with an in-process lock. Several API workers
   would need a row lock (`SELECT ... FOR UPDATE`) in Postgres instead.
 
@@ -242,7 +268,7 @@ See [`DECISIONS.md`](DECISIONS.md) for the reasoning behind each of these choice
 [`LEARNING.md`](LEARNING.md) for a guided tour of the code, and
 [`CUSTOMER_BRIEF.md`](CUSTOMER_BRIEF.md) for the one-page customer view.
 
-A 24-page illustrated learning guide is in
+A 37-page illustrated learning guide (with a chapter on the real-world scenarios) is in
 [`docs/guide/invoiceflow-guide.pdf`](docs/guide/invoiceflow-guide.pdf). Source: `docs/guide/guide.md`
 and `docs/guide/diagrams/*.mmd`. Rebuild with `cd docs/guide && npm install && npm run build`.
 

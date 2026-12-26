@@ -27,21 +27,24 @@ mismatches caught before payment.
   against her team's own keyed values.
 - Where we are today: the pipeline, the checks and the review loop work end to end on 100 real
   public receipts. On a first 40-receipt run with real Claude, header fields were 99% right
-  (the OCR + regex baseline: 80%), and 87% of values needed no human. 2.6% of the
+  (the OCR + regex baseline: 80%), and 88% of values needed no human. 3% of the
   auto-accepted values were wrong, down from 6% after fixing one check and adding per-field
-  review thresholds. That is still above the 0.5% target, so thresholds set from Maya's own
+  review thresholds. Eight month-end scenarios (price creep, partial delivery, a re-sent
+  duplicate, a foreign-currency invoice, a phone photo, a credit note, a 2-page PDF) run end to
+  end; see docs/scenarios.md. That is still above the 0.5% target, so thresholds set from Maya's own
   corrections come before any straight-through payment. Projected
   API cost is about $0.01 per document, around $60 a month at Maya's volume.
 
 **Scope cuts (v1).**
-- No vendor, date, invoice-number or payment-terms extraction yet. The public data has them
-  anonymised, so they would be the first pilot addition, on her data.
-- Single-page PNG/JPEG only. No PDFs, no multi-page invoices, no email inbox ingestion.
+- Supplier, invoice number, date, currency and PO number are read, but measured only on
+  synthetic invoices; payment terms are not read yet. Measuring on her data comes first.
+- PNG, JPEG and PDF up to 10 pages. No email inbox ingestion.
 - POs and goods receipts in the demo are **derived** from the receipts, not real ERP data. The
   pilot needs a read-only PO and goods-receipt export or API from her ERP.
 - The accounting export is a mock with real idempotency semantics. The NetSuite/Xero connector
   is pilot work.
-- No SSO or roles. Reviewer identity is a placeholder.
+- Roles and approval limits are enforced (clerk up to IDR 25M, manager above, segregation of
+  duties), but there is no SSO yet: the user id is trusted. SSO comes before go-live.
 
 **Risks and mitigations.**
 - *Wrong values auto-approved* → confidence is capped by checks we can verify (grounding,
