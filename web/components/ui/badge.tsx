@@ -40,6 +40,8 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   needs_review: { label: "Needs review", tone: "warning" },
   exception: { label: "Exception", tone: "danger" },
   duplicate: { label: "Possible duplicate", tone: "warning" },
+  pending_approval: { label: "Awaiting manager", tone: "info" },
+  credit_note: { label: "Credit note", tone: "info" },
   approved: { label: "Approved", tone: "success" },
   exported: { label: "Exported", tone: "info" },
   rejected: { label: "Rejected", tone: "neutral" },

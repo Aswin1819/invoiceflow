@@ -24,6 +24,7 @@ def seed_purchase_orders(session: Session, path: Path) -> int:
             PurchaseOrder(
                 po_number=po["po_number"],
                 vendor=po["vendor"],
+                currency=po.get("currency", "IDR"),
                 lines=po["lines"],
                 gr_number=po["gr_number"],
                 gr_lines=po["gr_lines"],

@@ -66,7 +66,7 @@ export default function UploadPage() {
         <Card>
           <CardHeader
             title="Upload a receipt"
-            description="PNG or JPEG, up to 15 MB. Reading takes a few seconds with the offline extractor and up to a minute with Claude."
+            description="PDF (up to 10 pages), PNG or JPEG, up to 15 MB. Reading takes a few seconds with the offline extractor and up to a minute with Claude."
           />
           <CardBody>
             <form
@@ -80,7 +80,7 @@ export default function UploadPage() {
                 <span className="mb-1.5 block text-sm font-medium">Receipt image</span>
                 <input
                   type="file"
-                  accept="image/png,image/jpeg"
+                  accept="application/pdf,image/png,image/jpeg"
                   onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                   className="block w-full rounded-md border border-input bg-card text-sm text-muted-foreground shadow-sm file:mr-3 file:h-10 file:border-0 file:border-r file:border-input file:bg-muted file:px-4 file:text-sm file:font-medium file:text-foreground hover:file:bg-border"
                 />

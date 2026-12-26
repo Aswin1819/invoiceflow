@@ -189,7 +189,7 @@ export default function Dashboard() {
                         <StatusBadge value={d.status} />
                       </Td>
                       <Td className="max-w-48 truncate">
-                        {d.vendor ?? <span className="text-muted-foreground">—</span>}
+                        {d.vendor ?? d.supplier_name ?? <span className="text-muted-foreground">—</span>}
                       </Td>
                       <Td className="font-mono text-xs whitespace-nowrap">{d.po_number ?? "—"}</Td>
                       <Td className="text-right tabular-nums">{formatMoney(d.total, d.currency)}</Td>

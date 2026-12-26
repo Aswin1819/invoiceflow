@@ -1,0 +1,83 @@
+{
+ "data": {
+  "document_type": {
+   "value": "receipt",
+   "confidence": 0.85,
+   "source_token_ids": []
+  },
+  "supplier_name": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_number": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_date": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "currency": {
+   "value": "IDR",
+   "confidence": 0.9,
+   "source_token_ids": [
+    10
+   ]
+  },
+  "po_reference": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "subtotal": {
+   "value": "156000",
+   "confidence": 0.9,
+   "source_token_ids": [
+    6
+   ]
+  },
+  "tax": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "service_charge": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "discount": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "156000",
+   "confidence": 0.75,
+   "source_token_ids": [
+    6
+   ]
+  },
+  "line_items": [
+   {
+    "description": "Propolis Cair",
+    "quantity": "1",
+    "unit_price": "156000",
+    "amount": "156000",
+    "confidence": 0.85,
+    "source_token_ids": [
+     0,
+     3
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 3266,
+ "output_tokens": 423,
+ "latency_ms": 8666.94979998283,
+ "billing": "subscription"
+}

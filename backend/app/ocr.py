@@ -1,10 +1,15 @@
 """The OCR layer: a document = an image + a list of positioned text tokens.
 
-Why there is no OCR engine here: CORD ships professionally verified OCR words with
-4-point boxes for every receipt. Using them (a) keeps the evaluation about
-*extraction*, not about which OCR engine we installed, and (b) needs no native
-binary on Windows. The `OcrProvider` protocol is the seam where a real engine
-(Textract, Azure Document Intelligence, Tesseract) plugs in for unseen documents.
+Two sources, tried in order (`OcrService`):
+  1. CORD lookup  – the dataset ships professionally verified OCR words with boxes
+                    for every receipt. Using them keeps the evaluation about
+                    *extraction*, not about which OCR engine we installed.
+  2. Local engine – RapidOCR (ONNX models in a pip wheel, no native install, runs on
+                    CPU) for everything else: a supplier's PDF, a phone photo. Without
+                    it, any document outside the dataset reached Claude with no text
+                    and the default Claude Code provider could not read it at all.
+A managed service (Textract, Azure Document Intelligence) would plug in at the
+same `OcrProvider` seam.
 
 Each token gets a stable integer id. The LLM cites token ids; we turn ids back
 into a bounding box. That is how every extracted value links to a region of the page.
@@ -14,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import statistics
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -84,12 +90,109 @@ class OcrProvider(Protocol):
     def ocr(self, image_bytes: bytes, sha256: str) -> OcrDocument | None: ...
 
 
+class RapidOcrEngine:
+    """Local OCR with RapidOCR. One token per detected text box (a word or a short
+    phrase); boxes whose vertical centres line up share a printed line."""
+
+    engine = "rapidocr"
+
+    def __init__(self) -> None:
+        from rapidocr_onnxruntime import RapidOCR  # optional dependency, imported lazily
+
+        self._ocr = RapidOCR()
+
+    def ocr(self, image_bytes: bytes, sha256: str = "") -> OcrDocument | None:
+        import io
+
+        import numpy as np
+        from PIL import Image
+
+        with Image.open(io.BytesIO(image_bytes)) as im:
+            rgb = im.convert("RGB")
+        result, _ = self._ocr(np.asarray(rgb)[:, :, ::-1])  # the engine expects BGR
+        boxes, slopes = [], []
+        for quad, text, score in result or []:
+            xs, ys = [p[0] for p in quad], [p[1] for p in quad]
+            if str(text).strip() and float(score) >= 0.3:
+                boxes.append(((min(xs), min(ys), max(xs), max(ys)), str(text).strip()))
+                (x0, y0), (x1, y1) = quad[0], quad[1]  # top-left, top-right corners
+                if x1 - x0 > 2 * (max(ys) - min(ys)):  # only wide boxes give a reliable angle
+                    slopes.append((y1 - y0) / (x1 - x0))
+        slope = statistics.median(slopes) if slopes else 0.0
+        tokens = group_lines(boxes, slope)
+        return OcrDocument(width=rgb.width, height=rgb.height, tokens=tokens, engine=self.engine)
+
+
+def group_lines(boxes: list[tuple[tuple[float, float, float, float], str]], slope: float = 0.0) -> list[Token]:
+    """Assign line numbers: a box joins a line when its vertical centre lies within
+    half a box height of that line's centre. Ids follow reading order.
+
+    `slope` is the page tilt (rise per pixel, from the OCR's rotated boxes). On a tilted
+    photo a description on the left sits higher or lower than its amount on the right, so
+    centres are first moved back to where they would be on a straight page."""
+    lines: list[list] = []  # [centre_y, height, [(bbox, text)]]
+
+    def straightened(bbox: tuple[float, float, float, float]) -> tuple[float, float]:
+        cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+        h = max(1.0, (bbox[3] - bbox[1]) - abs(slope) * (bbox[2] - bbox[0]))
+        return cy - slope * cx, h
+
+    for bbox, text in sorted(boxes, key=lambda b: straightened(b[0])[0]):
+        cy, h = straightened(bbox)
+        row = next((r for r in lines if abs(r[0] - cy) <= max(r[1], h) / 2), None)
+        if row is None:
+            lines.append([cy, h, [(bbox, text)]])
+        else:
+            row[2].append((bbox, text))
+    tokens: list[Token] = []
+    for n, (_cy, _h, items) in enumerate(lines):
+        for bbox, text in sorted(items, key=lambda b: b[0][0]):
+            tokens.append(Token(id=len(tokens), text=text, bbox=tuple(float(v) for v in bbox), line=n))
+    return tokens
+
+
+def make_local_engine(choice: str) -> RapidOcrEngine | None:
+    """'auto' = RapidOCR if installed, 'rapidocr' = required, 'none' = off."""
+    if choice == "none":
+        return None
+    try:
+        return RapidOcrEngine()
+    except ImportError:
+        if choice == "rapidocr":
+            raise
+        return None
+
+
+class OcrService:
+    """CORD lookup first, then the local engine (if any)."""
+
+    def __init__(self, cord_dir: Path, engine: str = "auto"):
+        self.cord = CordOcrProvider(cord_dir)
+        self._choice = engine
+        self._local: RapidOcrEngine | None = None
+        self._loaded = False
+
+    @property
+    def local(self) -> RapidOcrEngine | None:
+        if not self._loaded:  # model load takes a second: only when first needed
+            self._local, self._loaded = make_local_engine(self._choice), True
+        return self._local
+
+    def doc_id_for(self, sha256: str) -> str | None:
+        return self.cord.doc_id_for(sha256)
+
+    def ocr(self, image_bytes: bytes, sha256: str) -> OcrDocument | None:
+        doc = self.cord.ocr(image_bytes, sha256)
+        if doc is None and self.local is not None:
+            doc = self.local.ocr(image_bytes, sha256)
+        return doc
+
+
 class CordOcrProvider:
     """Looks an uploaded image up by content hash among the CORD receipts.
 
     Uploading one of the dataset images (or ingesting a sample) gets its real OCR.
-    Any other image returns None and the pipeline falls back to vision-only
-    extraction (Claude reads the image; no token citations).
+    Any other image returns None here; `OcrService` then tries the local engine.
     """
 
     def __init__(self, cord_dir: Path):

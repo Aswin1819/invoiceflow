@@ -1,5 +1,5 @@
 "use client";
-// Header fields (subtotal, tax, total, …) with inline editing.
+// Header fields (supplier, invoice number, currency, amounts …) with inline editing.
 import { AlertTriangle, Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -51,7 +51,8 @@ export default function FieldsTable({ fields, activeKey, onHover, onSave, readOn
       <tbody>
         {fields.map((f) => {
           const key = `field:${f.name}`;
-          const isEditing = editing === f.name;
+          // A reload can make the document read-only (approved by someone else): close any open editor.
+          const isEditing = !readOnly && editing === f.name;
           return (
             <Tr
               key={f.name}
@@ -80,11 +81,11 @@ export default function FieldsTable({ fields, activeKey, onHover, onSave, readOn
                       if (e.key === "Enter") void save(f.name);
                       if (e.key === "Escape") setEditing(null);
                     }}
-                    className="h-8 w-32"
+                    className={cn("h-8", f.kind === "text" ? "w-full max-w-52 min-w-32" : "w-32")}
                     placeholder="empty = not printed"
                   />
                 ) : (
-                  <span className="font-mono text-sm whitespace-nowrap">
+                  <span className={cn("text-sm", f.kind === "amount" ? "font-mono whitespace-nowrap" : "break-words")}>
                     {f.value ?? <span className="text-muted-foreground">—</span>}
                   </span>
                 )}

@@ -38,9 +38,15 @@ class MockErp:
 
 
 def to_bill(doc: Document) -> dict:
+    """An approved credit note is booked as a vendor credit (it lowers what we owe),
+    never as a bill to pay."""
     f = {x.name: x.value for x in doc.fields}
+    credit = f.get("document_type") == "credit_note"
     return {
-        "vendor": doc.vendor,
+        "type": "vendor_credit" if credit else "bill",
+        "vendor": doc.vendor or f.get("supplier_name"),
+        "supplier_invoice_number": f.get("invoice_number"),
+        "invoice_date": f.get("invoice_date"),
         "po_number": doc.po_number,
         "currency": doc.currency,
         "subtotal": f.get("subtotal"),

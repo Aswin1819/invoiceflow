@@ -119,7 +119,7 @@ export default function LineItemsTable({ items, currency, activeKey, onHover, on
         <tbody>
           {items.map((li) => {
             const key = `line:${li.idx}`;
-            const isEditing = editing === li.idx;
+            const isEditing = !readOnly && editing === li.idx;
             return (
               <Tr
                 key={li.idx}

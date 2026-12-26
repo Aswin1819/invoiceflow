@@ -1,8 +1,20 @@
 // Shapes copied verbatim from docs/API.md. Keep these in sync with the backend.
 
-export type Status = "needs_review" | "exception" | "duplicate" | "approved" | "exported" | "rejected";
+export type Status =
+  "needs_review" | "exception" | "duplicate" | "pending_approval" | "approved" | "exported" | "rejected";
 
-export const STATUSES: Status[] = ["needs_review", "exception", "duplicate", "approved", "exported", "rejected"];
+export const STATUSES: Status[] = [
+  "needs_review",
+  "exception",
+  "duplicate",
+  "pending_approval",
+  "approved",
+  "exported",
+  "rejected",
+];
+
+export type AppUser = { id: string; name: string; role: "clerk" | "manager"; approval_limit: number | null };
+export type UsersInfo = { base_currency: string; auto_approve_limit: number; users: AppUser[] };
 
 export type Health = {
   ok: boolean;
@@ -14,7 +26,7 @@ export type Health = {
 export type Stats = {
   total: number;
   by_status: Record<string, number>;
-  review_queue: number; // needs_review + exception
+  review_queue: number; // needs_review + exception + duplicate + pending_approval
   straight_through_rate: number; // auto-approved / processed, 0..1
   corrections: number;
 };
@@ -28,8 +40,11 @@ export type Source = {
 };
 
 export type Field = {
-  name: "subtotal" | "tax" | "service_charge" | "discount" | "total" | "po_number";
+  // Amounts (subtotal, tax, service_charge, discount, total) and text fields
+  // (document_type, supplier_name, invoice_number, invoice_date, currency, po_reference, po_number).
+  name: string;
   label: string;
+  kind: "amount" | "text";
   value: string | null; // normalised (numbers as plain digits, e.g. "45500")
   confidence: number; // 0..1
   needs_review: boolean;
@@ -53,6 +68,8 @@ export type LineItem = {
 };
 
 export type MatchLine = {
+  po_line?: number | null;
+  billed_before?: number;
   description: string;
   invoice_qty: number | null;
   po_qty: number | null;
@@ -63,8 +80,9 @@ export type MatchLine = {
 };
 
 export type Match = {
-  status: "matched" | "mismatch" | "no_po" | "pending";
+  status: "matched" | "mismatch" | "no_po" | "credit_note" | "pending";
   po_number: string | null;
+  currency?: string | null;
   gr_number: string | null;
   vendor: string | null;
   lines: MatchLine[];
@@ -79,6 +97,11 @@ export type DocumentSummary = {
   po_number: string | null;
   total: number | null;
   currency: string;
+  document_type: "invoice" | "credit_note" | "receipt" | "other";
+  supplier_name: string | null;
+  invoice_number: string | null;
+  version: number; // send back as expected_version on every write
+  approved_by: string | null;
   match_status: string;
   min_confidence: number | null;
   review_count: number;
@@ -130,6 +153,7 @@ export type Correction = {
 export type PurchaseOrder = {
   po_number: string;
   vendor: string;
+  currency: string;
   total: number;
   lines: { description: string; quantity: number; unit_price: number }[];
   gr_number: string | null;

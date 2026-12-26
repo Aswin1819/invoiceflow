@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError, api, apiUrl } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { DocumentDetail, LineItemPatch } from "@/lib/types";
+import { useCurrentUser } from "@/lib/user";
 
 // Once a document leaves the review states, edits and decisions are locked.
 const FINAL_STATUSES = ["approved", "exported", "rejected"];
@@ -34,6 +35,7 @@ export default function DocumentPage() {
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const activeKey = hovered ?? selected;
+  const user = useCurrentUser();
 
   const load = useCallback(() => {
     api
@@ -48,18 +50,25 @@ export default function DocumentPage() {
   useEffect(load, [load]);
 
   // Every mutating endpoint returns the fresh DocumentDetail, so it is swapped in.
-  const mutate = useCallback(async (kind: "approve" | "reject" | "edit", action: () => Promise<DocumentDetail>) => {
-    setBusy(kind);
-    setError(null);
-    try {
-      setDoc(await action());
-    } catch (e) {
-      setError((e as Error).message);
-      throw e; // inline editors stay open on failure
-    } finally {
-      setBusy(null);
-    }
-  }, []);
+  const mutate = useCallback(
+    async (kind: "approve" | "reject" | "edit", action: () => Promise<DocumentDetail>) => {
+      setBusy(kind);
+      setError(null);
+      try {
+        setDoc(await action());
+      } catch (e) {
+        setError((e as Error).message);
+        // Someone else saved first: show their version so nobody decides on stale data.
+        if (e instanceof ApiError && e.status === 409) {
+          api.document(id).then(setDoc, () => {});
+        }
+        throw e; // inline editors stay open on failure
+      } finally {
+        setBusy(null);
+      }
+    },
+    [id],
+  );
 
   if (!doc && notFound) {
     return (
@@ -135,7 +144,7 @@ export default function DocumentPage() {
       );
       return;
     }
-    await mutate("approve", () => api.approve(doc!.id, reason.trim() || null)).catch(() => {});
+    await mutate("approve", () => api.approve(doc!.id, doc!.version, reason.trim() || null)).catch(() => {});
     setReason("");
   }
 
@@ -144,7 +153,7 @@ export default function DocumentPage() {
       setError("Add a reason before rejecting, so the vendor and the audit trail know why.");
       return;
     }
-    await mutate("reject", () => api.reject(doc!.id, reason.trim())).catch(() => {});
+    await mutate("reject", () => api.reject(doc!.id, doc!.version, reason.trim())).catch(() => {});
     setReason("");
   }
 
@@ -160,11 +169,27 @@ export default function DocumentPage() {
           <StatusBadge value={doc.status} />
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          {doc.vendor ?? "Unknown vendor"} · {formatMoney(totalValue, doc.currency)} · {doc.filename}
+          {doc.vendor ?? doc.supplier_name ?? "Unknown vendor"}
+          {doc.invoice_number ? ` · ${doc.invoice_number}` : ""} · {formatMoney(totalValue, doc.currency)} ·{" "}
+          {doc.filename}
         </p>
       </div>
 
       <ErrorAlert error={error} title="That did not go through" />
+
+      {doc.status === "pending_approval" && (
+        <Alert tone="info" title="Waiting for a finance manager">
+          The data is clean and matches the purchase order, but the amount is above the limit for automatic approval.{" "}
+          {user === "ap-clerk" ? "Switch to the finance manager (top right) to approve it." : ""}
+        </Alert>
+      )}
+
+      {doc.match.status === "credit_note" && !readOnly && (
+        <Alert tone="info" title="This is a credit note">
+          It lowers what we owe the supplier, so it is never paid. Check which invoice it belongs to, then approve it:
+          it is exported to the ERP as a vendor credit.
+        </Alert>
+      )}
 
       {doc.duplicate.is_duplicate && (
         <Alert tone="warning" title="This may be a duplicate">
@@ -251,7 +276,7 @@ export default function DocumentPage() {
           <Card>
             <CardHeader
               title="Header fields"
-              description="Hover a row to see where it was read. Empty a value if it is not printed on the receipt."
+              description="Hover a row to see where it was read. Empty a value if it is not printed on the document."
             />
             <CardBody>
               <FieldsTable
@@ -259,7 +284,7 @@ export default function DocumentPage() {
                 activeKey={activeKey}
                 onHover={setHovered}
                 readOnly={readOnly}
-                onSave={(name, value) => mutate("edit", () => api.patchField(doc.id, name, value))}
+                onSave={(name, value) => mutate("edit", () => api.patchField(doc.id, doc.version, name, value))}
               />
             </CardBody>
           </Card>
@@ -274,7 +299,7 @@ export default function DocumentPage() {
                 onHover={setHovered}
                 readOnly={readOnly}
                 onSave={(idx: number, patch: LineItemPatch) =>
-                  mutate("edit", () => api.patchLineItem(doc.id, idx, patch))
+                  mutate("edit", () => api.patchLineItem(doc.id, doc.version, idx, patch))
                 }
               />
             </CardBody>

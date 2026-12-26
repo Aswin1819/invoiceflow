@@ -1,11 +1,22 @@
 // Tiny fetch wrapper. Every call throws an Error whose message is the API's
 // `detail` text on non-2xx, so pages can just show `err.message`.
-import type { DocumentDetail, DocumentSummary, ErpBill, ExportBatch, LineItemPatch, Sample, Stats } from "./types";
+import type {
+  DocumentDetail,
+  DocumentSummary,
+  ErpBill,
+  ExportBatch,
+  LineItemPatch,
+  Sample,
+  Stats,
+  UsersInfo,
+} from "./types";
+import { getCurrentUser } from "./user";
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8101").replace(/\/$/, "");
 
-// The UI has no login; every write is attributed to this fixed reviewer name.
-export const REVIEWER = "ap-clerk";
+// The UI has no login; every write is attributed to the user picked in the header
+// (lib/user.ts) and carries the document version the screen was showing, so the
+// API can refuse a save based on a stale screen (409).
 
 /** Error that also carries the HTTP status (e.g. to special-case 409). */
 export class ApiError extends Error {
@@ -54,6 +65,7 @@ function json<T>(method: string, path: string, body: unknown): Promise<T> {
 
 export const api = {
   stats: () => request<Stats>("/api/stats"),
+  users: () => request<UsersInfo>("/api/users"),
   samples: () => request<Sample[]>("/api/samples"),
   documents: (status?: string) =>
     request<DocumentSummary[]>(`/api/documents${status ? `?status=${encodeURIComponent(status)}` : ""}`),
@@ -73,20 +85,30 @@ export const api = {
       po_number: poNumber || null,
     }),
 
-  patchField: (id: number, name: string, value: string | null) =>
+  patchField: (id: number, version: number, name: string, value: string | null) =>
     json<DocumentDetail>("PATCH", `/api/documents/${id}/fields/${encodeURIComponent(name)}`, {
       value,
-      reviewer: REVIEWER,
+      reviewer: getCurrentUser(),
+      expected_version: version,
     }),
-  patchLineItem: (id: number, idx: number, patch: LineItemPatch) =>
-    json<DocumentDetail>("PATCH", `/api/documents/${id}/line-items/${idx}`, { ...patch, reviewer: REVIEWER }),
-  approve: (id: number, overrideReason: string | null = null) =>
+  patchLineItem: (id: number, version: number, idx: number, patch: LineItemPatch) =>
+    json<DocumentDetail>("PATCH", `/api/documents/${id}/line-items/${idx}`, {
+      ...patch,
+      reviewer: getCurrentUser(),
+      expected_version: version,
+    }),
+  approve: (id: number, version: number, overrideReason: string | null = null) =>
     json<DocumentDetail>("POST", `/api/documents/${id}/approve`, {
-      reviewer: REVIEWER,
+      reviewer: getCurrentUser(),
       override_reason: overrideReason,
+      expected_version: version,
     }),
-  reject: (id: number, reason: string) =>
-    json<DocumentDetail>("POST", `/api/documents/${id}/reject`, { reviewer: REVIEWER, reason }),
+  reject: (id: number, version: number, reason: string) =>
+    json<DocumentDetail>("POST", `/api/documents/${id}/reject`, {
+      reviewer: getCurrentUser(),
+      reason,
+      expected_version: version,
+    }),
 
   createExport: () => json<ExportBatch>("POST", "/api/exports", {}),
   exports: () => request<ExportBatch[]>("/api/exports"),

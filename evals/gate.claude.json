@@ -1,5 +1,5 @@
 {
-  "_comment": "CI gate for real Claude replies, re-scored from evals/cache with `run_eval.py --llm replay --limit 40` (no calls, no spend). Floors sit just under the measured numbers on the cached claude-opus-5-5 replies (Claude Code CLI, 40 receipts) after per-field thresholds and the zero-line rule (DECISIONS.md D18): header 98.9%, line F1 89.3%, auto-accepted 87.3% with 2.6% of them wrong, match 82.0%. The auto-accept floor stops the error metric being bought by sending everything to review. Latency is not gated: it was measured on a subscription shared by several sessions.",
+  "_comment": "CI gate for real Claude replies, re-scored from evals/cache with `run_eval.py --llm replay --limit 40` (no calls, no spend). Floors sit just under the measured numbers on the cached claude-opus-5-5 replies (Claude Code CLI, 40 receipts) re-recorded on 2026-12-26 after the schema gained text fields (DECISIONS.md D18, D20): header 98.9%, line F1 89.8%, auto-accepted 87.7% with 3.0% (8 values) wrong, match 84.6%. The 3% ceiling is unchanged and is now tight: a change that lets one more wrong value through fails CI. The auto-accept floor stops the error metric being bought by sending everything to review. Latency is not gated: it was measured on a subscription shared by several sessions.",
   "errors": {
     "max": 0
   },

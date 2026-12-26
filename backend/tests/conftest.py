@@ -114,6 +114,7 @@ def settings(tmp_path: Path) -> Settings:
     return Settings(
         database_url=url or f"sqlite:///{(tmp_path / 'test.db').as_posix()}",
         llm_client="fake",
+        ocr_engine="none",  # tests that need the local OCR engine ask for it
         data_dir=FIXTURES,
         upload_dir=tmp_path / "uploads",
     )

@@ -1,15 +1,15 @@
 # InvoiceFlow+ evaluation report
 
-_Generated 2026-12-25 04:53 UTC by `evals/run_eval.py`._
+_Generated 2026-12-26 09:13 UTC by `evals/run_eval.py`._
 
 - **Dataset:** CORD-v2 test split (naver-clova-ix/cord-v2, CC-BY-4.0) — 100 real receipts with human-verified OCR and labels.
 - **LLM system:** fake (offline stand-in: regex baseline + validation; NOT Claude)
-- **Review threshold:** 0.85 (discount 0.95) (values below it go to a human)
+- **Review threshold:** 0.85 (discount 0.95, invoice_date 0.75) (values below it go to a human)
 - **3-way match truth:** POs/goods receipts are *derived* from the receipts with injected discrepancies (`scripts/derive_pos.py`); the match numbers test our matching logic, not real supplier data.
 
 > ⚠️ No Claude login or ANTHROPIC_API_KEY was available, so the 'LLM' column is the offline FAKE client (the regex baseline passed through the same validation/routing). It proves the pipeline and metrics run end to end; it says nothing about Claude's accuracy. Run `python evals/run_eval.py --llm claude_code` (Claude login) or `--llm anthropic` (API key) for real numbers.
 
-> **Projected** cost for claude-sonnet-5-6 (estimate, not measured): about $0.0084 per receipt (~2,202 input tokens incl. the image). See `estimate_claude_cost()` for the assumptions.
+> **Projected** cost for claude-sonnet-5-6 (estimate, not measured): about $0.0099 per receipt (~2,944 input tokens incl. the image). See `estimate_claude_cost()` for the assumptions.
 
 ## Headline
 
@@ -25,7 +25,7 @@ _Generated 2026-12-25 04:53 UTC by `evals/run_eval.py`._
 | 3-way match outcome accuracy | 59.6% | 59.6% |
 | 3-way match accuracy on gold lines (oracle) | 96.0% | 96.0% |
 | Cost per document | $0.0000 | $0.0000 |
-| Latency p50 / p95 | 0 ms / 0 ms | 0 ms / 0 ms |
+| Latency p50 / p95 | 0 ms / 1 ms | 0 ms / 1 ms |
 | Tokens in / out per doc | 0 / 0 | 0 / 0 |
 | Extraction errors | 0 | 0 |
 

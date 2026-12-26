@@ -1,0 +1,84 @@
+{
+ "data": {
+  "document_type": {
+   "value": "receipt",
+   "confidence": 0.9,
+   "source_token_ids": []
+  },
+  "supplier_name": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_number": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_date": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "currency": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "po_reference": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "subtotal": {
+   "value": "24.000",
+   "confidence": 0.97,
+   "source_token_ids": [
+    8
+   ]
+  },
+  "tax": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "service_charge": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "discount": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "24.000",
+   "confidence": 0.97,
+   "source_token_ids": [
+    10
+   ]
+  },
+  "line_items": [
+   {
+    "description": "THAI ICED GREEN TEA",
+    "quantity": "1",
+    "unit_price": "24.000",
+    "amount": "24.000",
+    "confidence": 0.95,
+    "source_token_ids": [
+     0,
+     1,
+     2,
+     3,
+     6
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 3303,
+ "output_tokens": 436,
+ "latency_ms": 8484.83539998415,
+ "billing": "subscription"
+}

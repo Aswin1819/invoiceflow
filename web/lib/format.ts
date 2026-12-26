@@ -1,17 +1,20 @@
 // Display helpers shared by several pages.
 
-/** 45500 -> "Rp 45.500" (Indonesian locale uses "." as the thousands separator). */
+/** 45500 -> "Rp 45.500" (Indonesian style: "." groups thousands); 4905 SGD -> "SGD 4,905.00".
+ * Rupiah keeps the local style the team reads every day; other currencies use the
+ * international style, so an SGD amount never shows a comma as its decimal point. */
 export function formatMoney(value: number | null | undefined, currency = "IDR"): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  const locale = currency === "IDR" ? "id-ID" : "en-US";
   try {
-    return new Intl.NumberFormat("id-ID", {
+    return new Intl.NumberFormat(locale, {
       style: "currency",
       currency,
       maximumFractionDigits: currency === "IDR" ? 0 : 2,
     }).format(value);
   } catch {
     // Unknown currency code: fall back to a plain number.
-    return `${currency} ${value.toLocaleString("id-ID")}`;
+    return `${currency} ${value.toLocaleString(locale)}`;
   }
 }
 

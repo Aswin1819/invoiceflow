@@ -1,0 +1,148 @@
+{
+ "data": {
+  "document_type": {
+   "value": "receipt",
+   "confidence": 0.9,
+   "source_token_ids": []
+  },
+  "supplier_name": {
+   "value": null,
+   "confidence": 0.9,
+   "source_token_ids": []
+  },
+  "invoice_number": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_date": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "currency": {
+   "value": null,
+   "confidence": 0.9,
+   "source_token_ids": []
+  },
+  "po_reference": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "subtotal": {
+   "value": "238,000",
+   "confidence": 0.98,
+   "source_token_ids": [
+    27
+   ]
+  },
+  "tax": {
+   "value": "25,585",
+   "confidence": 0.97,
+   "source_token_ids": [
+    31
+   ]
+  },
+  "service_charge": {
+   "value": "17,850",
+   "confidence": 0.97,
+   "source_token_ids": [
+    29
+   ]
+  },
+  "discount": {
+   "value": null,
+   "confidence": 0.75,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "281,435",
+   "confidence": 0.97,
+   "source_token_ids": [
+    33
+   ]
+  },
+  "line_items": [
+   {
+    "description": "RedVelvet Cheese Slc",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "38,000",
+    "confidence": 0.95,
+    "source_token_ids": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   {
+    "description": "Chicken Baked Rice",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "55,000",
+    "confidence": 0.97,
+    "source_token_ids": [
+     6,
+     7,
+     8,
+     9
+    ]
+   },
+   {
+    "description": "Fish n Chips",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "65,000",
+    "confidence": 0.97,
+    "source_token_ids": [
+     11,
+     12,
+     13,
+     14
+    ]
+   },
+   {
+    "description": "Mushroom Soup",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "35,000",
+    "confidence": 0.97,
+    "source_token_ids": [
+     16,
+     17,
+     18
+    ]
+   },
+   {
+    "description": "Chamomile",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "25,000",
+    "confidence": 0.97,
+    "source_token_ids": [
+     20,
+     21
+    ]
+   },
+   {
+    "description": "Iced Tea",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "20,000",
+    "confidence": 0.97,
+    "source_token_ids": [
+     23,
+     24,
+     25
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 3453,
+ "output_tokens": 894,
+ "latency_ms": 11158.070700010285,
+ "billing": "subscription"
+}

@@ -18,7 +18,25 @@ def iso(dt: datetime | None) -> str | None:
     return dt.isoformat()
 
 
-FIELD_ORDER = ["po_number", "subtotal", "tax", "service_charge", "discount", "total"]
+FIELD_ORDER = [
+    "document_type",
+    "supplier_name",
+    "invoice_number",
+    "invoice_date",
+    "currency",
+    "po_reference",
+    "po_number",
+    "subtotal",
+    "tax",
+    "service_charge",
+    "discount",
+    "total",
+]
+TEXT = {"document_type", "supplier_name", "invoice_number", "invoice_date", "currency", "po_reference", "po_number"}
+
+
+def _value(doc: Document, name: str) -> str | None:
+    return next((f.value for f in doc.fields if f.name == name), None)
 
 
 def _total(doc: Document) -> float | None:
@@ -40,6 +58,11 @@ def summary(doc: Document) -> dict:
         "po_number": doc.po_number,
         "total": _total(doc),
         "currency": doc.currency,
+        "document_type": _value(doc, "document_type") or "invoice",
+        "supplier_name": _value(doc, "supplier_name"),
+        "invoice_number": _value(doc, "invoice_number"),
+        "version": doc.version,
+        "approved_by": doc.approved_by,
         "match_status": (doc.match or {}).get("status", "pending"),
         "min_confidence": round(min(confs), 3) if confs else None,
         "review_count": sum(f.needs_review for f in doc.fields) + sum(l.needs_review for l in doc.line_items),
@@ -59,6 +82,7 @@ def detail(doc: Document) -> dict:
             {
                 "name": f.name,
                 "label": FIELD_LABELS.get(f.name, f.name),
+                "kind": "text" if f.name in TEXT else "amount",
                 "value": f.value,
                 "confidence": f.confidence,
                 "needs_review": f.needs_review,

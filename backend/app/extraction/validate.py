@@ -11,7 +11,14 @@ model's number *checked against evidence we can verify ourselves*:
                    A passed check lifts them to at least 0.95 (independent evidence),
                    except a line with a zero or missing amount: it adds nothing to
                    the sum, so the sum cannot vouch for it (cap 0.8).
-  3. Sanity      – negative or absurd values cap at 0.3.
+  3. Sanity      – negative or absurd values cap at 0.3 (credit notes may print
+                   negative amounts; their amounts are taken as positive).
+  4. Text fields – supplier, invoice number, date, PO reference and currency are
+                   grounded the same way: the cited text must contain the value.
+
+"Adds up" means equal up to rounding (money.adds_up): 0.1% or the currency's
+rounding slack, whichever is larger. It used to be 1%, which let a 100M-rupiah
+invoice carry a 900k error and still be lifted to 0.95.
 
 Every cap adds a human-readable reason, shown in the review UI, so a reviewer
 knows *why* a field is in their queue. Anything below its threshold needs review;
@@ -24,12 +31,24 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
-from ..money import close, fmt, parse_amount, parse_quantity
+from ..money import adds_up, fmt, parse_amount, parse_quantity
 from ..ocr import OcrDocument
-from .schema import HEADER_FIELDS, Extraction
+from .schema import DOCUMENT_TYPES, HEADER_FIELDS, TEXT_FIELDS, Extraction
 
 LINE = "line"  # the Thresholds key for line items
 UNCONFIRMED_LINE = "amount is zero or missing, so the totals check cannot confirm this line"
+NOT_A_BILL = "this does not look like an invoice, credit note or receipt"
+# Words printed instead of an amount that mean zero ("Tax: exempt").
+ZERO_WORDS = {"exempt", "nil", "none", "free", "n/a", "na", "-", "zero", "bebas"}
+# Printed marks that ground an ISO currency code ("Rp 45.000" grounds IDR).
+CURRENCY_MARKS = {
+    "IDR": ("idr", "rp"),
+    "SGD": ("sgd", "s$"),
+    "USD": ("usd", "us$", "$"),
+    "EUR": ("eur", "\u20ac"),
+    "MYR": ("myr", "rm"),
+    "JPY": ("jpy", "\u00a5"),
+}
 
 
 @dataclass(frozen=True)
@@ -41,7 +60,7 @@ class Thresholds:
     per_field: Mapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        unknown = set(self.per_field) - set(HEADER_FIELDS) - {LINE}
+        unknown = set(self.per_field) - set(HEADER_FIELDS) - set(TEXT_FIELDS) - {LINE}
         if unknown:
             raise ValueError(f"unknown field in review thresholds: {', '.join(sorted(unknown))}")
         for name, value in {"default": self.default, **self.per_field}.items():
@@ -109,24 +128,88 @@ def _grounded(raw: str | None, source: dict | None) -> bool:
     return bool(d) and d in _digits(source["text"])
 
 
+def _norm(s: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def canonical_text(name: str, raw: str | None) -> str | None:
+    """Stored form of a text field: trimmed; currency upper-case; type lower_snake."""
+    if raw is None or not str(raw).strip():
+        return None
+    v = " ".join(str(raw).split())[:255]
+    if name == "currency":
+        return v.upper()
+    if name == "document_type":
+        return v.lower().replace(" ", "_").replace("-", "_")
+    return v
+
+
+def _check_text(name: str, ev, source: dict | None) -> CheckedField:
+    value = canonical_text(name, ev.value)
+    f = CheckedField(name=name, value=value, raw=ev.value, confidence=ev.confidence, source=source)
+    if value is None:
+        return f
+    if name == "document_type":
+        # A classification, not a printed value: nothing to ground.
+        if value not in DOCUMENT_TYPES:
+            f.cap(0.3, f"unknown document type {value!r}")
+        elif value == "other":
+            f.cap(0.0, NOT_A_BILL)
+        return f
+    if name == "currency" and not re.fullmatch(r"[A-Z]{3}", value):
+        f.cap(0.3, "not an ISO currency code")
+        return f
+    if not ev.source_token_ids or source is None:
+        f.cap(0.6, "no citation to the document")
+        return f
+    text = source["text"]
+    if name == "currency":
+        marks = (value.lower(), *CURRENCY_MARKS.get(value, ()))
+        ok = any(m in text.lower() for m in marks)
+    else:
+        ok = bool(_norm(value)) and _norm(value) in _norm(text)
+    if not ok:
+        f.cap(0.4, "value not found in the cited text")
+    return f
+
+
 def check(
-    extraction: Extraction, doc: OcrDocument | None, threshold: float | Thresholds
+    extraction: Extraction,
+    doc: OcrDocument | None,
+    threshold: float | Thresholds,
+    default_currency: str | None = None,
 ) -> tuple[list[CheckedField], list[CheckedLine], dict]:
     fields: dict[str, CheckedField] = {}
+    for name in TEXT_FIELDS:
+        ev = getattr(extraction, name)
+        fields[name] = _check_text(name, ev, doc.region(ev.source_token_ids) if doc else None)
+    credit = fields["document_type"].value == "credit_note"
+    currency = fields["currency"].value or default_currency
+
+    def amount(raw: str | None) -> float | None:
+        v = parse_amount(raw)
+        return abs(v) if credit and v is not None else v  # a credit note may print "-200.000"
+
     for name in HEADER_FIELDS:
         ev = getattr(extraction, name)
         source = doc.region(ev.source_token_ids) if doc else None
-        f = CheckedField(
-            name=name, value=fmt(parse_amount(ev.value)), raw=ev.value, confidence=ev.confidence, source=source
-        )
-        if ev.value is not None:
+        f = CheckedField(name=name, value=fmt(amount(ev.value)), raw=ev.value, confidence=ev.confidence, source=source)
+        word = (ev.value or "").strip().lower()
+        if word in ZERO_WORDS:
+            # "Tax: exempt" is a printed zero. Grounded when the cited text shows the word.
+            f.value = "0"
+            if not ev.source_token_ids or source is None:
+                f.cap(0.6, "no citation to the document")
+            elif word not in source["text"].lower():
+                f.cap(0.4, "value not found in the cited text")
+        elif ev.value is not None:
             if f.value is None:
                 f.cap(0.3, "value is not a number")
             elif not ev.source_token_ids or source is None:
                 f.cap(0.6, "no citation to the document")
             elif not _grounded(ev.value, source):
                 f.cap(0.4, "value not found in the cited text")
-            if f.value is not None and parse_amount(ev.value) < 0 and name != "discount":
+            if f.value is not None and amount(ev.value) < 0 and name != "discount":
                 f.cap(0.3, "negative amount")
         fields[name] = f
 
@@ -136,14 +219,19 @@ def check(
         cl = CheckedLine(
             description=li.description.strip(),
             quantity=parse_quantity(li.quantity),
-            unit_price=parse_amount(li.unit_price),
-            amount=parse_amount(li.amount),
+            unit_price=amount(li.unit_price),
+            amount=amount(li.amount),
             confidence=li.confidence,
             source=source,
         )
         if li.amount is not None and not _grounded(li.amount, source):
             cl.cap(0.6 if source is None else 0.4, "amount not found in the cited text")
-        if cl.quantity and cl.unit_price and cl.amount and not close(cl.quantity * cl.unit_price, cl.amount):
+        if (
+            cl.quantity
+            and cl.unit_price
+            and cl.amount
+            and not adds_up(cl.quantity * cl.unit_price, cl.amount, currency)
+        ):
             cl.cap(0.7, "quantity x unit price != amount")
         lines.append(cl)
 
@@ -153,15 +241,19 @@ def check(
         "fields": {k: (f.confidence, list(f.reasons)) for k, f in fields.items()},
         "lines": [(l.confidence, list(l.reasons)) for l in lines],
     }
-    reconcile(fields, lines)
+    reconcile(fields, lines, currency)
     finalize(fields.values(), lines, threshold)
     return list(fields.values()), lines, grounded
 
 
-def reconcile(fields: dict[str, CheckedField], lines: list[CheckedLine]) -> None:
+def reconcile(fields: dict[str, CheckedField], lines: list[CheckedLine], currency: str | None = None) -> None:
     """Arithmetic cross-checks. Pure function of the current values, so it is safe
     to call again whenever a reviewer changes a number."""
-    v = {k: parse_amount(f.value) for k, f in fields.items()}
+    v = {k: parse_amount(fields[k].value) for k in HEADER_FIELDS}
+
+    def close(a: float | None, b: float | None) -> bool:
+        return adds_up(a, b, currency)
+
     line_sum = sum(l.amount for l in lines if l.amount is not None) if lines else None
     extras = (v["tax"] or 0) + (v["service_charge"] or 0) - abs(v["discount"] or 0)
 

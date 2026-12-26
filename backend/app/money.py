@@ -77,3 +77,33 @@ def close(a: float | None, b: float | None, rel: float = 0.01, abs_: float = 1.0
     if a is None or b is None:
         return False
     return abs(a - b) <= max(abs_, rel * max(abs(a), abs(b)))
+
+
+# --- currency-aware tolerances ------------------------------------------------
+# The smallest unit each currency is priced in. Rupiah and yen have no cents.
+MINOR_UNIT = {"IDR": 1.0, "JPY": 1.0, "KRW": 1.0, "VND": 1.0}
+# How far printed totals may drift from the sum of their parts through rounding:
+# rupiah totals are often rounded to the nearest 100, cent currencies by a few cents.
+ROUNDING_SLACK = {"IDR": 100.0, "JPY": 1.0, "KRW": 10.0, "VND": 100.0}
+ARITH_REL = 0.001  # 0.1%: the most rounding seen on the 100 CORD receipts is 0.03%
+
+
+def minor_unit(currency: str | None) -> float:
+    return MINOR_UNIT.get((currency or "").upper(), 0.01)
+
+
+def adds_up(a: float | None, b: float | None, currency: str | None = None) -> bool:
+    """Do two amounts agree up to rounding? Used for "lines sum to the subtotal" and
+    "subtotal + tax = total". Deliberately tight: 1% of a large invoice is real money."""
+    if a is None or b is None:
+        return False
+    slack = ROUNDING_SLACK.get((currency or "").upper(), 0.05)
+    return abs(a - b) <= max(slack, ARITH_REL * max(abs(a), abs(b))) + 1e-9
+
+
+def within_tolerance(invoiced: float, agreed: float, rel: float, currency: str | None = None) -> bool:
+    """Is an invoiced unit price within `rel` of the agreed (PO) price? The tolerance
+    is a share of the *PO* price, and a difference of exactly the limit passes.
+    One minor unit of slack absorbs printing to the cent (or rupiah)."""
+    limit = max(rel * abs(agreed), minor_unit(currency))
+    return round(abs(invoiced - agreed), 6) <= round(limit, 6)

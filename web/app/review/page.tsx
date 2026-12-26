@@ -98,7 +98,7 @@ export default function ReviewPage() {
                       <Td>
                         <StatusBadge value={d.status} />
                       </Td>
-                      <Td className="max-w-48 truncate">{d.vendor ?? "—"}</Td>
+                      <Td className="max-w-48 truncate">{d.vendor ?? d.supplier_name ?? "—"}</Td>
                       <Td className="text-right tabular-nums">{formatMoney(d.total, d.currency)}</Td>
                       <Td>
                         <Chips items={reasons(d)} />

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -41,6 +41,12 @@ class Document(Base):
     override_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     llm_usage: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Optimistic locking: SQLAlchemy adds "AND version = <read>" to every UPDATE and
+    # bumps it, so two reviewers saving at once cannot both win (see pipeline.touch).
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"), nullable=False)
+
+    __mapper_args__ = {"version_id_col": version}
 
     fields: Mapped[list[ExtractedField]] = relationship(
         back_populates="document", cascade="all, delete-orphan", order_by="ExtractedField.id"
@@ -98,17 +104,19 @@ class LineItem(Base):
 
 
 class PurchaseOrder(Base):
-    """Derived from the real receipts (see scripts/derive_pos.py)."""
+    """Derived from the real receipts (scripts/derive_pos.py), or synced from the ERP
+    (POST /api/purchase-orders; the scenarios in docs/scenarios.md use that)."""
 
     __tablename__ = "purchase_orders"
 
     po_number: Mapped[str] = mapped_column(String(64), primary_key=True)
     vendor: Mapped[str] = mapped_column(String(255))
+    currency: Mapped[str] = mapped_column(String(8), default="IDR", server_default=text("'IDR'"))
     lines: Mapped[list] = mapped_column(JSON)  # [{description, quantity, unit_price}]
     gr_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
     gr_lines: Mapped[list] = mapped_column(JSON, default=list)  # [{description, received_qty}]
-    source_doc: Mapped[str] = mapped_column(String(64))  # which CORD receipt it was derived from
-    scenario: Mapped[str] = mapped_column(String(32))  # injected discrepancy, for evaluation
+    source_doc: Mapped[str] = mapped_column(String(64), default="")  # CORD receipt it was derived from
+    scenario: Mapped[str] = mapped_column(String(32), default="")  # injected discrepancy, for evaluation
 
 
 class Correction(Base):

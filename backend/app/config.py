@@ -55,6 +55,26 @@ def _parse_thresholds(raw: str) -> dict[str, float]:
     return out
 
 
+def _parse_pairs(raw: str, what: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for part in raw.split(","):
+        if not part.strip():
+            continue
+        name, sep, value = part.partition("=")
+        if not sep or not name.strip() or not value.strip():
+            raise ValueError(f"{what}: expected name=value, got {part.strip()!r}")
+        out[name.strip()] = value.strip()
+    return out
+
+
+@dataclass(frozen=True)
+class User:
+    id: str
+    name: str
+    role: str  # "clerk" | "manager"
+    approval_limit: float | None  # in the base currency; None = no limit
+
+
 @dataclass(frozen=True)
 class Settings:
     # SQLite by default so the app runs with zero infrastructure; docker compose
@@ -77,11 +97,39 @@ class Settings:
     review_threshold: float = field(default_factory=lambda: float(_env("INVOICEFLOW_REVIEW_THRESHOLD", "0.85")))
     # Per-field overrides, "name=value" pairs; names are header fields or "line".
     # Discount is stricter by default: its sign and placement are where readers slip.
+    # The invoice date is looser: a wrong date moves a due date, not the amount paid (D20).
     field_thresholds: dict[str, float] = field(
-        default_factory=lambda: _parse_thresholds(_env("INVOICEFLOW_FIELD_THRESHOLDS", "discount=0.95"))
+        default_factory=lambda: _parse_thresholds(
+            _env("INVOICEFLOW_FIELD_THRESHOLDS", "discount=0.95,invoice_date=0.75")
+        )
     )
     # 3-way match tolerance on unit price (fraction) – 1% is a common AP policy.
     price_tolerance: float = field(default_factory=lambda: float(_env("INVOICEFLOW_PRICE_TOLERANCE", "0.01")))
+    # Local OCR for documents outside the CORD set: auto (RapidOCR if installed) | rapidocr | none.
+    ocr_engine: str = field(default_factory=lambda: _env("INVOICEFLOW_OCR", "auto"))
+    # Money rules. The company books in one currency; foreign invoices are converted
+    # with a static table for approval limits only (never for posting).
+    base_currency: str = field(default_factory=lambda: _env("INVOICEFLOW_BASE_CURRENCY", "IDR"))
+    fx_to_base: dict[str, float] = field(
+        default_factory=lambda: {
+            k.upper(): float(v)
+            for k, v in _parse_pairs(_env("INVOICEFLOW_FX", "SGD=12000,USD=16000,EUR=17500"), "INVOICEFLOW_FX").items()
+        }
+    )
+    # A matched, clean invoice above this (base currency) still waits for a manager.
+    auto_approve_limit: float = field(default_factory=lambda: float(_env("INVOICEFLOW_AUTO_APPROVE_LIMIT", "25000000")))
+    # Who may act, as id=role pairs, and each role's approval limit (base currency).
+    # A role with no limit listed may approve any amount. There is no login: the API
+    # trusts the reviewer id it is sent (see DECISIONS.md D21).
+    users_raw: str = field(default_factory=lambda: _env("INVOICEFLOW_USERS", "ap-clerk=clerk,finance-manager=manager"))
+    approval_limits: dict[str, float] = field(
+        default_factory=lambda: {
+            k: float(v)
+            for k, v in _parse_pairs(
+                _env("INVOICEFLOW_APPROVAL_LIMITS", "clerk=25000000"), "INVOICEFLOW_APPROVAL_LIMITS"
+            ).items()
+        }
+    )
     data_dir: Path = field(default_factory=lambda: Path(_env("INVOICEFLOW_DATA_DIR", str(ROOT / "data"))))
     upload_dir: Path = field(
         default_factory=lambda: Path(_env("INVOICEFLOW_UPLOAD_DIR", str(ROOT / "data" / "uploads")))
@@ -99,6 +147,23 @@ class Settings:
         from .extraction.validate import Thresholds
 
         return Thresholds(self.review_threshold, self.field_thresholds)
+
+    @property
+    def users(self) -> dict[str, User]:
+        names = {"clerk": "AP clerk", "manager": "Finance manager"}
+        return {
+            uid: User(uid, names.get(role, role.title()), role, self.approval_limits.get(role))
+            for uid, role in _parse_pairs(self.users_raw, "INVOICEFLOW_USERS").items()
+        }
+
+    def to_base(self, amount: float, currency: str | None) -> float | None:
+        """Amount in the base currency, or None when there is no rate (treated as
+        'above every limit' by the callers, so an unknown currency needs a manager)."""
+        cur = (currency or self.base_currency).upper()
+        if cur == self.base_currency.upper():
+            return amount
+        rate = self.fx_to_base.get(cur)
+        return amount * rate if rate else None
 
     @property
     def anthropic_api_key_set(self) -> bool:

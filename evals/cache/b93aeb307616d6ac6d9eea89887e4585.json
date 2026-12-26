@@ -1,0 +1,82 @@
+{
+ "data": {
+  "document_type": {
+   "value": "receipt",
+   "confidence": 0.9,
+   "source_token_ids": []
+  },
+  "supplier_name": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_number": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_date": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "currency": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "po_reference": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "subtotal": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "tax": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "service_charge": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "discount": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "40,000",
+   "confidence": 0.95,
+   "source_token_ids": [
+    12
+   ]
+  },
+  "line_items": [
+   {
+    "description": "XXL Crispy Chicken - Sedang",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "40,000",
+    "confidence": 0.85,
+    "source_token_ids": [
+     1,
+     2,
+     3,
+     6,
+     4
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 3307,
+ "output_tokens": 434,
+ "latency_ms": 9214.037400000961,
+ "billing": "subscription"
+}

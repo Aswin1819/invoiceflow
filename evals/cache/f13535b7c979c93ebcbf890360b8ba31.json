@@ -1,0 +1,111 @@
+{
+ "data": {
+  "document_type": {
+   "value": "receipt",
+   "confidence": 0.75,
+   "source_token_ids": []
+  },
+  "supplier_name": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_number": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_date": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "currency": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "po_reference": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "subtotal": {
+   "value": "369,000",
+   "confidence": 0.97,
+   "source_token_ids": [
+    13
+   ]
+  },
+  "tax": {
+   "value": "38,745",
+   "confidence": 0.95,
+   "source_token_ids": [
+    17
+   ]
+  },
+  "service_charge": {
+   "value": "18,450",
+   "confidence": 0.95,
+   "source_token_ids": [
+    15
+   ]
+  },
+  "discount": {
+   "value": "0",
+   "confidence": 0.9,
+   "source_token_ids": [
+    19
+   ]
+  },
+  "total": {
+   "value": "426,195",
+   "confidence": 0.97,
+   "source_token_ids": [
+    21
+   ]
+  },
+  "line_items": [
+   {
+    "description": "SAMGYOPSAL",
+    "quantity": "2",
+    "unit_price": null,
+    "amount": "194,000",
+    "confidence": 0.93,
+    "source_token_ids": [
+     0,
+     2
+    ]
+   },
+   {
+    "description": "SUL LUNG TANG",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "75,000",
+    "confidence": 0.93,
+    "source_token_ids": [
+     3,
+     4,
+     5,
+     7
+    ]
+   },
+   {
+    "description": "MAKOLI",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "100,000",
+    "confidence": 0.93,
+    "source_token_ids": [
+     8,
+     10
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 3335,
+ "output_tokens": 554,
+ "latency_ms": 9041.363800002728,
+ "billing": "subscription"
+}

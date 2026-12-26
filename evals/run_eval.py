@@ -111,11 +111,13 @@ def run_system(
             extraction = Extraction.model_validate({**{k: empty for k in HEADER_FIELDS}, "line_items": []})
         if not usage["latency_ms"]:
             usage["latency_ms"] = (time.perf_counter() - t0) * 1000
-        fields, lines, _ = check(extraction, ocr, threshold)
+        fields, lines, _ = check(extraction, ocr, threshold, "IDR")  # CORD receipts are Indonesian
         pred_lines = [{"description": l.description, "quantity": l.quantity, "amount": l.amount} for l in lines]
 
         header = {}
         for f in fields:
+            if f.name not in HEADER_FIELDS:
+                continue  # supplier, invoice number etc. have no CORD gold labels
             g = gold[f.name]
             header[f.name] = {
                 "pred": f.value,
@@ -137,11 +139,11 @@ def run_system(
         if po:
             expected = EXPECTED[po["scenario"]]
             inv = [InvoiceLine(l.description, l.quantity, l.unit_price, l.amount) for l in lines]
-            m_pred = three_way_match(inv, find_po(inv, all_pos)[0], 0.01)["status"]
+            m_pred = three_way_match(inv, find_po(inv, all_pos)[0], 0.01, "IDR")["status"]
             gl = [
                 InvoiceLine(g["description"], g["quantity"], g["unit_price"], g["amount"]) for g in gold["line_items"]
             ]
-            m_oracle = three_way_match(gl, find_po(gl, all_pos)[0], 0.01)["status"]
+            m_oracle = three_way_match(gl, find_po(gl, all_pos)[0], 0.01, "IDR")["status"]
 
         return {
             "doc_id": doc["doc_id"],

@@ -9,8 +9,20 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-HEADER_FIELDS = ["subtotal", "tax", "service_charge", "discount", "total"]
+HEADER_FIELDS = ["subtotal", "tax", "service_charge", "discount", "total"]  # amounts
+# Text fields that identify the document. Absent on most CORD receipts (null), always
+# on real supplier invoices: the invoice number drives duplicate detection, the
+# currency drives tolerances and approval limits, the type keeps credit notes out of
+# the payment run.
+TEXT_FIELDS = ["document_type", "supplier_name", "invoice_number", "invoice_date", "currency", "po_reference"]
+DOCUMENT_TYPES = ("invoice", "credit_note", "receipt", "other")
 FIELD_LABELS = {
+    "document_type": "Document type",
+    "supplier_name": "Supplier",
+    "invoice_number": "Invoice number",
+    "invoice_date": "Invoice date",
+    "currency": "Currency",
+    "po_reference": "PO printed on invoice",
     "subtotal": "Subtotal",
     "tax": "Tax",
     "service_charge": "Service charge",
@@ -21,9 +33,13 @@ FIELD_LABELS = {
 
 
 class ExtractedValue(BaseModel):
-    value: str | None = Field(description="Amount exactly as printed, or null if absent")
+    value: str | None = Field(description="Value exactly as printed, or null if absent")
     confidence: float = Field(ge=0, le=1)
     source_token_ids: list[int] = Field(default_factory=list)
+
+
+def _absent() -> ExtractedValue:
+    return ExtractedValue(value=None, confidence=1.0, source_token_ids=[])
 
 
 class ExtractedLine(BaseModel):
@@ -36,6 +52,14 @@ class ExtractedLine(BaseModel):
 
 
 class Extraction(BaseModel):
+    # Text fields default to "absent" so replies recorded before they existed (and the
+    # regex baseline, which never reads them) still validate.
+    document_type: ExtractedValue = Field(default_factory=_absent)
+    supplier_name: ExtractedValue = Field(default_factory=_absent)
+    invoice_number: ExtractedValue = Field(default_factory=_absent)
+    invoice_date: ExtractedValue = Field(default_factory=_absent)
+    currency: ExtractedValue = Field(default_factory=_absent)
+    po_reference: ExtractedValue = Field(default_factory=_absent)
     subtotal: ExtractedValue
     tax: ExtractedValue
     service_charge: ExtractedValue
@@ -62,6 +86,7 @@ def _value_schema() -> dict:
 EXTRACTION_JSON_SCHEMA: dict = {
     "type": "object",
     "properties": {
+        **{name: _value_schema() for name in TEXT_FIELDS},
         **{name: _value_schema() for name in HEADER_FIELDS},
         "line_items": {
             "type": "array",
@@ -80,6 +105,6 @@ EXTRACTION_JSON_SCHEMA: dict = {
             },
         },
     },
-    "required": [*HEADER_FIELDS, "line_items"],
+    "required": [*TEXT_FIELDS, *HEADER_FIELDS, "line_items"],
     "additionalProperties": False,
 }

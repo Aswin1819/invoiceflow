@@ -1,0 +1,99 @@
+{
+ "data": {
+  "document_type": {
+   "value": "receipt",
+   "confidence": 0.85,
+   "source_token_ids": []
+  },
+  "supplier_name": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_number": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_date": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "currency": {
+   "value": "IDR",
+   "confidence": 0.95,
+   "source_token_ids": [
+    15
+   ]
+  },
+  "po_reference": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "subtotal": {
+   "value": "100,909",
+   "confidence": 0.95,
+   "source_token_ids": [
+    8
+   ]
+  },
+  "tax": {
+   "value": "10,091",
+   "confidence": 0.95,
+   "source_token_ids": [
+    11
+   ]
+  },
+  "service_charge": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "discount": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "111,000",
+   "confidence": 0.95,
+   "source_token_ids": [
+    13
+   ]
+  },
+  "line_items": [
+   {
+    "description": "Kupon 15",
+    "quantity": null,
+    "unit_price": null,
+    "amount": "100,000",
+    "confidence": 0.6,
+    "source_token_ids": [
+     0,
+     1,
+     2
+    ]
+   },
+   {
+    "description": "ADD CHICKEN BOX",
+    "quantity": null,
+    "unit_price": null,
+    "amount": "909",
+    "confidence": 0.75,
+    "source_token_ids": [
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 3297,
+ "output_tokens": 494,
+ "latency_ms": 8460.1576999994,
+ "billing": "subscription"
+}

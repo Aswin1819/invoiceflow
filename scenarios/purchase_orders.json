@@ -1,0 +1,505 @@
+[
+ {
+  "po_number": "PO-NR-2026-0101",
+  "vendor": "PT Kopi Gunung Mas",
+  "currency": "IDR",
+  "lines": [
+   {
+    "description": "Arabica beans, medium roast",
+    "quantity": 20,
+    "unit_price": 285000
+   },
+   {
+    "description": "Robusta beans, dark roast",
+    "quantity": 10,
+    "unit_price": 165000
+   },
+   {
+    "description": "Drip coffee bags",
+    "quantity": 200,
+    "unit_price": 4500
+   }
+  ],
+  "gr_number": "GR-NR-2026-0101",
+  "gr_lines": [
+   {
+    "description": "Arabica beans, medium roast",
+    "received_qty": 20
+   },
+   {
+    "description": "Robusta beans, dark roast",
+    "received_qty": 10
+   },
+   {
+    "description": "Drip coffee bags",
+    "received_qty": 200
+   }
+  ]
+ },
+ {
+  "po_number": "PO-NR-2026-0102",
+  "vendor": "PT Segar Pangan Nusantara",
+  "currency": "IDR",
+  "lines": [
+   {
+    "description": "Chicken breast, fresh",
+    "quantity": 50,
+    "unit_price": 58000
+   },
+   {
+    "description": "Shallots",
+    "quantity": 20,
+    "unit_price": 40000
+   },
+   {
+    "description": "Red chilli",
+    "quantity": 15,
+    "unit_price": 75000
+   },
+   {
+    "description": "Tomatoes",
+    "quantity": 25,
+    "unit_price": 18000
+   }
+  ],
+  "gr_number": "GR-NR-2026-0102",
+  "gr_lines": [
+   {
+    "description": "Chicken breast, fresh",
+    "received_qty": 50
+   },
+   {
+    "description": "Shallots",
+    "received_qty": 20
+   },
+   {
+    "description": "Red chilli",
+    "received_qty": 15
+   },
+   {
+    "description": "Tomatoes",
+    "received_qty": 25
+   }
+  ]
+ },
+ {
+  "po_number": "PO-NR-2026-0103",
+  "vendor": "CV Kemasan Prima",
+  "currency": "IDR",
+  "lines": [
+   {
+    "description": "Takeaway box 750 ml",
+    "quantity": 500,
+    "unit_price": 1800
+   },
+   {
+    "description": "Paper cup 12 oz",
+    "quantity": 1000,
+    "unit_price": 950
+   }
+  ],
+  "gr_number": "GR-NR-2026-0103",
+  "gr_lines": [
+   {
+    "description": "Takeaway box 750 ml",
+    "received_qty": 300
+   },
+   {
+    "description": "Paper cup 12 oz",
+    "received_qty": 1000
+   }
+  ]
+ },
+ {
+  "po_number": "PO-NR-2026-0104",
+  "vendor": "PT Bersih Selalu",
+  "currency": "IDR",
+  "lines": [
+   {
+    "description": "Floor cleaner 5 L",
+    "quantity": 12,
+    "unit_price": 85000
+   },
+   {
+    "description": "Dish soap 5 L",
+    "quantity": 10,
+    "unit_price": 62000
+   },
+   {
+    "description": "Trash bags, large (roll)",
+    "quantity": 40,
+    "unit_price": 23500
+   }
+  ],
+  "gr_number": "GR-NR-2026-0104",
+  "gr_lines": [
+   {
+    "description": "Floor cleaner 5 L",
+    "received_qty": 12
+   },
+   {
+    "description": "Dish soap 5 L",
+    "received_qty": 10
+   },
+   {
+    "description": "Trash bags, large (roll)",
+    "received_qty": 40
+   }
+  ]
+ },
+ {
+  "po_number": "PO-NR-2026-0105",
+  "vendor": "CV Sumber Es Kristal",
+  "currency": "IDR",
+  "lines": [
+   {
+    "description": "Ice block 25 kg",
+    "quantity": 60,
+    "unit_price": 32000
+   },
+   {
+    "description": "Crushed ice 10 kg",
+    "quantity": 80,
+    "unit_price": 18000
+   }
+  ],
+  "gr_number": "GR-NR-2026-0105",
+  "gr_lines": [
+   {
+    "description": "Ice block 25 kg",
+    "received_qty": 60
+   },
+   {
+    "description": "Crushed ice 10 kg",
+    "received_qty": 80
+   }
+  ]
+ },
+ {
+  "po_number": "PO-NR-2026-0106",
+  "vendor": "Lumen Kitchen Equipment Pte Ltd",
+  "currency": "SGD",
+  "lines": [
+   {
+    "description": "Combi oven service kit",
+    "quantity": 1,
+    "unit_price": 1850.0
+   },
+   {
+    "description": "Door gasket set",
+    "quantity": 4,
+    "unit_price": 162.5
+   },
+   {
+    "description": "Core temperature probe",
+    "quantity": 2,
+    "unit_price": 1000.0
+   }
+  ],
+  "gr_number": "GR-NR-2026-0106",
+  "gr_lines": [
+   {
+    "description": "Combi oven service kit",
+    "received_qty": 1
+   },
+   {
+    "description": "Door gasket set",
+    "received_qty": 4
+   },
+   {
+    "description": "Core temperature probe",
+    "received_qty": 2
+   }
+  ]
+ },
+ {
+  "po_number": "PO-NR-2026-0107",
+  "vendor": "PT Segar Pangan Nusantara",
+  "currency": "IDR",
+  "lines": [
+   {
+    "description": "Carrots",
+    "quantity": 30,
+    "unit_price": 16000
+   },
+   {
+    "description": "Cabbage",
+    "quantity": 20,
+    "unit_price": 12000
+   },
+   {
+    "description": "Spring onion",
+    "quantity": 8,
+    "unit_price": 35000
+   },
+   {
+    "description": "Garlic, peeled",
+    "quantity": 10,
+    "unit_price": 52000
+   }
+  ],
+  "gr_number": "GR-NR-2026-0107",
+  "gr_lines": [
+   {
+    "description": "Carrots",
+    "received_qty": 30
+   },
+   {
+    "description": "Cabbage",
+    "received_qty": 20
+   },
+   {
+    "description": "Spring onion",
+    "received_qty": 8
+   },
+   {
+    "description": "Garlic, peeled",
+    "received_qty": 10
+   }
+  ]
+ },
+ {
+  "po_number": "PO-NR-2026-0108",
+  "vendor": "PT Dapur Lengkap",
+  "currency": "IDR",
+  "lines": [
+   {
+    "description": "Nitrile gloves M (box 100)",
+    "quantity": 30,
+    "unit_price": 68000
+   },
+   {
+    "description": "Nitrile gloves L (box 100)",
+    "quantity": 30,
+    "unit_price": 68000
+   },
+   {
+    "description": "Hair net (pack 100)",
+    "quantity": 10,
+    "unit_price": 45000
+   },
+   {
+    "description": "Aluminium foil 30 cm",
+    "quantity": 24,
+    "unit_price": 52000
+   },
+   {
+    "description": "Cling wrap 45 cm",
+    "quantity": 24,
+    "unit_price": 61000
+   },
+   {
+    "description": "Baking paper 40 cm",
+    "quantity": 12,
+    "unit_price": 48000
+   },
+   {
+    "description": "Piping bag disposable",
+    "quantity": 10,
+    "unit_price": 39000
+   },
+   {
+    "description": "Kitchen towel roll",
+    "quantity": 48,
+    "unit_price": 14500
+   },
+   {
+    "description": "Paper napkin (pack 250)",
+    "quantity": 60,
+    "unit_price": 21000
+   },
+   {
+    "description": "Wooden chopsticks (pack 100)",
+    "quantity": 40,
+    "unit_price": 17500
+   },
+   {
+    "description": "Bamboo skewer 25 cm",
+    "quantity": 20,
+    "unit_price": 12000
+   },
+   {
+    "description": "Plastic spoon (pack 100)",
+    "quantity": 30,
+    "unit_price": 15500
+   },
+   {
+    "description": "Plastic fork (pack 100)",
+    "quantity": 30,
+    "unit_price": 15500
+   },
+   {
+    "description": "Sauce cup 2 oz (pack 100)",
+    "quantity": 25,
+    "unit_price": 19000
+   },
+   {
+    "description": "Food label sticker (roll)",
+    "quantity": 15,
+    "unit_price": 27000
+   },
+   {
+    "description": "Vacuum bag 20x30 (pack 100)",
+    "quantity": 10,
+    "unit_price": 88000
+   },
+   {
+    "description": "Cutting board blue",
+    "quantity": 6,
+    "unit_price": 95000
+   },
+   {
+    "description": "Cutting board red",
+    "quantity": 6,
+    "unit_price": 95000
+   },
+   {
+    "description": "Stainless ladle",
+    "quantity": 8,
+    "unit_price": 42000
+   },
+   {
+    "description": "Silicone spatula",
+    "quantity": 12,
+    "unit_price": 36000
+   },
+   {
+    "description": "Measuring jug 1 L",
+    "quantity": 6,
+    "unit_price": 33000
+   },
+   {
+    "description": "Food container 2 L",
+    "quantity": 24,
+    "unit_price": 29000
+   },
+   {
+    "description": "Food container 5 L",
+    "quantity": 12,
+    "unit_price": 47000
+   },
+   {
+    "description": "Gastronorm pan 1/3",
+    "quantity": 10,
+    "unit_price": 118000
+   },
+   {
+    "description": "Thermometer probe covers",
+    "quantity": 5,
+    "unit_price": 54000
+   },
+   {
+    "description": "Dishwasher rinse aid 5 L",
+    "quantity": 4,
+    "unit_price": 145000
+   }
+  ],
+  "gr_number": "GR-NR-2026-0108",
+  "gr_lines": [
+   {
+    "description": "Nitrile gloves M (box 100)",
+    "received_qty": 30
+   },
+   {
+    "description": "Nitrile gloves L (box 100)",
+    "received_qty": 30
+   },
+   {
+    "description": "Hair net (pack 100)",
+    "received_qty": 10
+   },
+   {
+    "description": "Aluminium foil 30 cm",
+    "received_qty": 24
+   },
+   {
+    "description": "Cling wrap 45 cm",
+    "received_qty": 24
+   },
+   {
+    "description": "Baking paper 40 cm",
+    "received_qty": 12
+   },
+   {
+    "description": "Piping bag disposable",
+    "received_qty": 10
+   },
+   {
+    "description": "Kitchen towel roll",
+    "received_qty": 48
+   },
+   {
+    "description": "Paper napkin (pack 250)",
+    "received_qty": 60
+   },
+   {
+    "description": "Wooden chopsticks (pack 100)",
+    "received_qty": 40
+   },
+   {
+    "description": "Bamboo skewer 25 cm",
+    "received_qty": 20
+   },
+   {
+    "description": "Plastic spoon (pack 100)",
+    "received_qty": 30
+   },
+   {
+    "description": "Plastic fork (pack 100)",
+    "received_qty": 30
+   },
+   {
+    "description": "Sauce cup 2 oz (pack 100)",
+    "received_qty": 25
+   },
+   {
+    "description": "Food label sticker (roll)",
+    "received_qty": 15
+   },
+   {
+    "description": "Vacuum bag 20x30 (pack 100)",
+    "received_qty": 10
+   },
+   {
+    "description": "Cutting board blue",
+    "received_qty": 6
+   },
+   {
+    "description": "Cutting board red",
+    "received_qty": 6
+   },
+   {
+    "description": "Stainless ladle",
+    "received_qty": 8
+   },
+   {
+    "description": "Silicone spatula",
+    "received_qty": 12
+   },
+   {
+    "description": "Measuring jug 1 L",
+    "received_qty": 6
+   },
+   {
+    "description": "Food container 2 L",
+    "received_qty": 24
+   },
+   {
+    "description": "Food container 5 L",
+    "received_qty": 12
+   },
+   {
+    "description": "Gastronorm pan 1/3",
+    "received_qty": 10
+   },
+   {
+    "description": "Thermometer probe covers",
+    "received_qty": 5
+   },
+   {
+    "description": "Dishwasher rinse aid 5 L",
+    "received_qty": 4
+   }
+  ]
+ }
+]

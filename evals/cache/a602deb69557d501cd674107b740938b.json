@@ -1,0 +1,100 @@
+{
+ "data": {
+  "document_type": {
+   "value": "receipt",
+   "confidence": 0.85,
+   "source_token_ids": []
+  },
+  "supplier_name": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_number": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_date": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "currency": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "po_reference": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "subtotal": {
+   "value": "85,500",
+   "confidence": 0.95,
+   "source_token_ids": [
+    13
+   ]
+  },
+  "tax": {
+   "value": "18,126",
+   "confidence": 0.95,
+   "source_token_ids": [
+    20
+   ]
+  },
+  "service_charge": {
+   "value": "10,260",
+   "confidence": 0.95,
+   "source_token_ids": [
+    17
+   ]
+  },
+  "discount": {
+   "value": "-85,500",
+   "confidence": 0.9,
+   "source_token_ids": [
+    11
+   ]
+  },
+  "total": {
+   "value": "113,886",
+   "confidence": 0.95,
+   "source_token_ids": [
+    22
+   ]
+  },
+  "line_items": [
+   {
+    "description": "SALMON PESTO",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "85,500",
+    "confidence": 0.9,
+    "source_token_ids": [
+     5,
+     6,
+     7
+    ]
+   },
+   {
+    "description": "SALMON PESTO",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "85,500",
+    "confidence": 0.9,
+    "source_token_ids": [
+     1,
+     2,
+     3
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 3345,
+ "output_tokens": 496,
+ "latency_ms": 8700.158300023759,
+ "billing": "subscription"
+}

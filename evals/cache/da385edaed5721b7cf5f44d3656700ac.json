@@ -1,0 +1,133 @@
+{
+ "data": {
+  "document_type": {
+   "value": "receipt",
+   "confidence": 0.9,
+   "source_token_ids": []
+  },
+  "supplier_name": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_number": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "invoice_date": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "currency": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "po_reference": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "subtotal": {
+   "value": "63,636",
+   "confidence": 0.95,
+   "source_token_ids": [
+    23
+   ]
+  },
+  "tax": {
+   "value": "6,364",
+   "confidence": 0.95,
+   "source_token_ids": [
+    26
+   ]
+  },
+  "service_charge": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "discount": {
+   "value": null,
+   "confidence": 1.0,
+   "source_token_ids": []
+  },
+  "total": {
+   "value": "70,000",
+   "confidence": 0.95,
+   "source_token_ids": [
+    30
+   ]
+  },
+  "line_items": [
+   {
+    "description": "[LG] BLACK SAKURA",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "59,091",
+    "confidence": 0.85,
+    "source_token_ids": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   {
+    "description": "LONGAN",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "0",
+    "confidence": 0.8,
+    "source_token_ids": [
+     6,
+     7
+    ]
+   },
+   {
+    "description": "ROASTED ALMOND",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "0",
+    "confidence": 0.8,
+    "source_token_ids": [
+     9,
+     10,
+     11
+    ]
+   },
+   {
+    "description": "IVANGGO",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "0",
+    "confidence": 0.55,
+    "source_token_ids": [
+     13,
+     14
+    ]
+   },
+   {
+    "description": "IVINERAL WATER (bundling) 5k",
+    "quantity": "1",
+    "unit_price": null,
+    "amount": "4,545",
+    "confidence": 0.55,
+    "source_token_ids": [
+     16,
+     17,
+     18,
+     19,
+     20
+    ]
+   }
+  ]
+ },
+ "model": "claude-opus-5-5",
+ "input_tokens": 3415,
+ "output_tokens": 679,
+ "latency_ms": 10636.660099989967,
+ "billing": "subscription"
+}
