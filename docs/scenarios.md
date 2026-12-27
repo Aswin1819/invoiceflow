@@ -14,12 +14,15 @@ same HTTP API the web UI uses. The latest result is in
 **Nusa Rasa Group** runs restaurants in Jakarta and one outlet in Singapore. Its books are
 in Indonesian rupiah (IDR). A central AP team pays about 40 suppliers.
 
-| Person (role id) | Does | May approve |
+| Person (demo user, role) | Does | May approve |
 |---|---|---|
-| AP clerk (`ap-clerk`) | Uploads invoices, fixes misread values, approves clean invoices, rejects bad ones | Up to IDR 25,000,000. Never an exception or a possible duplicate. |
-| Finance manager (`finance-manager`) | Signs off big invoices and exceptions | Any amount; exceptions and duplicates with a written reason, but not on an invoice they edited themselves |
+| AP clerk (clara, `clerk`) | Uploads invoices, fixes misread values, approves clean invoices, rejects bad ones | Up to IDR 25,000,000. Never an exception or a possible duplicate. |
+| Finance manager (mona or milan, `ap_manager`) | Signs off big invoices and exceptions | Any amount; exceptions and duplicates with a written reason, but not on an invoice they edited themselves |
+| Administrator (adam, `admin`) | Runs the ERP syncs: purchase orders, goods receipts, the supplier master | As a manager |
 
-The rules come from the settings (`INVOICEFLOW_USERS`, `INVOICEFLOW_APPROVAL_LIMITS`,
+Everyone signs in (OIDC; Keycloak in docker compose, `backend/devidp` without Docker), and the
+API takes the person and role from the signed token. The scenario runner signs in the same way,
+through a dev-only scripts client. The rules come from the settings (`INVOICEFLOW_APPROVAL_LIMITS`,
 `INVOICEFLOW_AUTO_APPROVE_LIMIT`, `INVOICEFLOW_FX`, `INVOICEFLOW_PRICE_TOLERANCE`), so a real
 company would set its own.
 
@@ -127,7 +130,7 @@ credit note becomes one vendor credit, and running the export again books nothin
 
 ## Results (real Claude, Claude Code login)
 
-Four full runs were made while fixing (each uses about 12 Claude calls):
+Five full runs were made (each uses about 12 Claude calls):
 
 | Run | As expected | What it found |
 |---|---|---|
@@ -135,6 +138,7 @@ Four full runs were made while fixing (each uses about 12 Claude calls):
 | 2 | 22 of 24 | Claude wrote "Takeaway box 750ml (pcs)": the unit word still broke the match; one date at 0.8 |
 | 3 | 23 of 24 | On the tilted photo, OCR paired each item with the next row's amount. Every line still added up, so nothing was flagged, and the 3-way match caught it as an exception |
 | 4 | **24 of 24** | All steps as expected; 12 documents, 10 exported (9 bills, 1 vendor credit), 2 rejected, 17 corrections |
+| 5 | **24 of 24** | Re-run after real sign-in and the supplier master were added: every step signed in as clara, mona or adam, and the supplier master was loaded first. Same outcome as run 4 |
 
 Steps of the last run:
 
@@ -157,7 +161,7 @@ Steps of the last run:
 | S5 foreign currency | upload Lumen SGD invoice with GST (about IDR 58.9M) | pending_approval; match matched | yes |
 | S5 foreign currency | clerk tries to approve | HTTP 403: IDR 58,860,000 is above your approval limit of IDR 25,000,000: a finance manager must approve it | yes |
 | S5 foreign currency | finance manager approves | HTTP 200: approved | yes |
-| S5 foreign currency | clerk saves an edit from the screen opened before the approval | HTTP 409: invoice #9 was changed by someone else since you opened it (version 5, yours 4); reload it and check again | yes |
+| S5 foreign currency | clerk saves an edit from the screen opened before the approval | HTTP 409: invoice #9 was changed by someone else since you opened it (version 6, yours 5); reload it and check again | yes |
 | S6 phone photo | upload a dim, tilted, blurred phone photo | needs_review; match matched; flagged: subtotal, line 1, line 2, line 3, line 4 | yes |
 | S6 phone photo | clerk corrects the flagged values from the paper | 5 corrections -> approved; match matched | yes |
 | S7 credit note | upload Segar Pangan credit note for the chicken price | exception; match credit_note | yes |
@@ -171,8 +175,9 @@ Final stats: `{"total": 12, "by_status": {"exported": 10, "rejected": 2}, "revie
 
 ```powershell
 python scripts/make_scenarios.py            # only if you change the scenarios
-cd backend; uvicorn app.main:app --port 8101   # empty database, LLM_PROVIDER=claude_code
-python scripts/run_scenarios.py --out scenarios/results/run-claude.json
+cd backend; uvicorn devidp.app:app --port 8301   # sign-in (or Keycloak via docker compose)
+cd backend; uvicorn app.main:app --port 8101     # empty database, LLM_PROVIDER=claude_code
+python scripts/run_scenarios.py --out scenarios/results/run-claude.json   # dev IdP or Keycloak on :8301
 ```
 
 With `LLM_PROVIDER=fake` the run still works end to end, but the regex stand-in cannot read

@@ -272,12 +272,11 @@ items cannot pass: there is nothing to compare, so it goes to a human.
 - Editing an approved (not yet exported) invoice re-opens it.
 - Approving an invoice whose match failed, or a possible duplicate, returns HTTP 409 unless an
   `override_reason` is given. The reason is stored in the audit trail.
-- **Who may approve.** Users and roles come from settings (`ap-clerk` is a clerk,
-  `finance-manager` a manager). A clerk approves clean invoices up to IDR 25M. Only a manager
+- **Who may approve.** The user and their role come from the signed-in token (section 9): a
+  clerk, a finance manager (`ap_manager`) or an admin. A clerk approves clean invoices up to IDR 25M. Only a manager
   overrides an exception or a duplicate, and never on an invoice they corrected themselves
   (segregation of duties: the person who changes the numbers does not also sign off the
-  exception). Clean invoices above the auto-approve limit wait as `pending_approval`. There is no
-  login: the API trusts the user id, which is the first thing to change before real use.
+  exception). Clean invoices above the auto-approve limit wait as `pending_approval`.
 - **Two people at once.** Every human action bumps the document's `version`. The web app sends
   the version it is showing; if someone else changed the invoice meanwhile, the API answers 409
   and the page reloads. Nothing is silently overwritten.
@@ -338,7 +337,7 @@ The full reasoning is in `DECISIONS.md`. The short version:
 | Routing order | Duplicate → review → exception | Fix data before blaming suppliers | — |
 | PO lookup | Jaccard + price | Explainable, fixed real failures | Same name + price is ambiguous |
 | Derived POs | Seeded, injected scenarios | Gives match logic a real score | Not real supplier data |
-| Roles | Clerk and manager from settings, no login | Real approval rules without an identity provider | Anyone can claim any id |
+| Roles | Realm roles in signed OIDC tokens | Identity is proven; works with Okta or Entra ID | Keycloak container to run locally |
 | Two reviewers | Version number, 409 on a stale save | No locks to clean up | Clients that skip the version get last-write-wins |
 | Credit notes | Own path, always a human, vendor credit | Never paid by mistake | Not yet linked to the invoice it reduces |
 | Storage | Rows; SQLite or Postgres | Queryable corrections | — |
@@ -374,10 +373,12 @@ python -m venv .venv
 .venv\Scripts\pip install -r backend\requirements.txt
 .venv\Scripts\python scripts\fetch_data.py        # about 220 MB, once
 .venv\Scripts\python scripts\derive_pos.py
+.venv\Scripts\python -m uvicorn devidp.app:app --app-dir backend --port 8301   # sign-in
 .venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8101
 ```
 
-In a second terminal:
+The first server is the dev identity provider: it plays Keycloak from the same realm file.
+In another terminal:
 
 ```
 cd web
@@ -385,7 +386,8 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3101`, go to **Add invoices**, and click **Process** on a receipt.
+Open `http://localhost:3101`, sign in as `clara` / `clara-dev-pw` (or mona, milan, adam), go
+to **Add invoices**, and click **Process** on a receipt.
 
 `GET http://localhost:8101/api/health` tells you which LLM is active. With the Claude Code CLI
 installed and logged in (`claude auth login`), the default is `"claude_code"`. Force one with
@@ -397,10 +399,10 @@ installed and logged in (`claude auth login`), the default is `"claude_code"`. F
 docker compose up --build
 ```
 
-This starts Postgres on 5501, the API on 8101 and the web app on 3101. It mounts `./data`, so
+This starts Postgres on 5501, Keycloak on 8301, the API on 8101 and the web app on 3101. It mounts `./data`, so
 fetch the data on the host first. The web container waits until the API's health check passes.
-This was verified end to end: all services healthy, a receipt ingested, matched, approved and
-exported. There is no Claude Code CLI inside the container, so it uses an API key if set, else
+This was verified end to end: all services healthy, a browser sign-in through Keycloak, a
+receipt ingested and shown with its image, and sign-out. There is no Claude Code CLI inside the container, so it uses an API key if set, else
 the fake. `docker compose down` stops it.
 
 ## Test it
@@ -632,8 +634,9 @@ The full table, with test names, is in `docs/edge-cases.md`. In short:
 | Clerk approves above limit, or overrides | Refused, with the reason | Yes |
 | Manager overrides their own edit | Refused (segregation of duties) | Yes |
 | Two people edit the same invoice | The late save gets "reload" | Yes |
-| Real login (SSO) | Not built: the user id is trusted | Deferred |
-| Vendor name vs PO vendor | Not checked | Deferred |
+| Real login (SSO) | OIDC sign-in; the API checks every token (section 9) | Yes, after the pass |
+| Vendor name vs PO vendor | Flagged unless the names are the same supplier or a known alias | Yes, after the pass |
+| Kuwaiti dinar and other 3-decimal currencies | Read with their fils, not 1000× too high | Yes, after the pass |
 
 ## Before and after, in numbers
 
@@ -649,7 +652,72 @@ currency and PO number). One more value out of about 270 was wrong in the new re
 within the noise of two runs of the same model on 40 receipts, and it is still under the 3% CI
 ceiling, but it sits right at it.
 
-# 9. What is stubbed, and why
+# 9. Closing the gaps: real sign-in, suppliers and dinars
+
+The scenario pass left three items open. All three are closed now, each with tests.
+
+## Real sign-in
+
+Before, the API believed whatever user name a request carried. Anyone who could reach it could
+approve as the finance manager. Now everyone signs in through an **identity provider**: Keycloak
+in docker compose, and the customer's Okta or Entra ID in production. The API checks a signed
+token on every request.
+
+![Sign-in: Authorization Code with PKCE, then every API call carries the signed token](diagrams/17-sign-in.png)
+
+Four things in that diagram are worth knowing for an interview:
+
+- **PKCE instead of a secret.** Code running in a browser cannot keep a secret. So the web app
+  makes a random *verifier*, sends only its hash at the start, and shows the verifier itself when
+  it trades the one-time code for a token. Someone who steals the code cannot use it without the
+  verifier, which never left the tab.
+- **`state` stops a forged sign-in.** It is a random value the web app checks when the browser
+  comes back, so an attacker cannot make you finish a sign-in they started.
+- **The API trusts only the signature.** It fetches the identity provider's public keys once
+  (JWKS). It then checks that the token is signed by one of them, comes from the expected issuer,
+  is meant for `invoiceflow-api` (the audience), and has not expired. The person and the role
+  come from the token, so a request body that names someone else changes nothing.
+- **Roles.** `clerk`, then `ap_manager`, then `admin`; each can do what the ones before it can.
+  The approval rules from section 4 stay the same, and only an admin may run the ERP syncs.
+
+| Demo user | Role | What they can do |
+|---|---|---|
+| clara | clerk | Upload, correct, approve clean invoices up to IDR 25M, reject |
+| mona, milan | ap_manager | Approve any amount, override exceptions (not on their own edits) |
+| adam | admin | All of that, plus the ERP syncs of purchase orders and suppliers |
+
+The passwords are `<name>-dev-pw`, in `deploy/keycloak/realm-invoiceflow.json`: demo data, not
+secrets. Tests make their own tokens with a throwaway key, so `pytest` needs no Docker. Without
+Docker, `backend/devidp` plays Keycloak from the same file.
+
+## The vendor on the invoice must be the PO's vendor
+
+Two suppliers can sell the same goods at the same price, so the lines can match the wrong PO.
+Paying company A against company B's order is a classic fraud path. Comparing names letter by
+letter does not work either: "PT Kopi Gunung Mas Tbk" and "Kopi Gunung Mas" are the same company.
+
+![Vendor check: normalise both names, look them up in the supplier master, flag only a real mismatch](diagrams/18-vendor-check.png)
+
+The **supplier master** comes from the ERP (`POST /api/suppliers`). Each supplier is stored with
+the names it prints. A real mismatch makes the invoice an exception that only a manager can
+override. Adding a missing alias later releases an invoice that was held only because of its name.
+
+## Dinars have three decimals
+
+A Kuwaiti dinar has 1000 fils, so "KWD 1.250" is one dinar and 250 fils. The amount reader was
+built for rupiah, where "1.250" means one thousand two hundred and fifty. It read the dinar amount
+**a thousand times too high**. It also rounded every amount to two decimals. Now the reader and the
+formatter take the currency: KWD, BHD, OMR, JOD and TND keep three decimals, and their tolerances
+are counted in fils.
+
+| Printed | Currency | Read before | Read now |
+|---|---|---|---|
+| 1.250 | IDR | 1,250 | 1,250 |
+| 1.250 | KWD | 1,250 (wrong) | 1.25 |
+| 1,250.500 | KWD | 1,250,500 (wrong) | 1,250.5 |
+| 12.345 | OMR | 12,345 (wrong) | 12.345 |
+
+# 10. What is stubbed, and why
 
 | Item | State | Why |
 |---|---|---|
@@ -659,7 +727,7 @@ ceiling, but it sits right at it.
 | OCR for new images | Local RapidOCR (CPU) | Managed OCR needs a cloud account; same seam |
 | Vendor, date, invoice number | Read and grounded; measured only on 8 synthetic invoices | CORD anonymises them |
 | PDFs, multi-page | Up to 10 pages, stacked into one image | A paged viewer is later work |
-| Authentication | Roles and limits enforced; user id trusted (no login) | SSO needs an identity provider |
+| Authentication | OIDC sign-in (Keycloak locally); tokens kept in the browser tab | A backend-for-frontend with httpOnly cookies is production work |
 | Exchange rates | Static table, for approval limits only | A rates feed is an integration |
 | Docker image | Dockerfile updated for OCR libraries, not rebuilt in this pass | Docker was kept stopped |
 | CI workflow | Written, not run on GitHub | Nothing pushed (by design) |
@@ -672,7 +740,7 @@ services, ingest to export); the real-Claude eval on 40 receipts and its replay 
 eval and the CI gate, including that it fails when a metric drops; the promptfoo suite; the web
 production build.
 
-# 10. Talking about it in an FDE interview
+# 11. Talking about it in an FDE interview
 
 Keep answers short. Lead with the customer outcome, then the mechanism.
 
@@ -740,7 +808,7 @@ The PO search scans all POs per invoice; that needs an index (by vendor, by amou
 volume. Extraction is one API call per document, so it parallelises easily, and the Batch API
 halves the price for overnight runs.
 
-# 11. Exercises: learn by doing
+# 12. Exercises: learn by doing
 
 ## Rebuild the matcher by hand
 

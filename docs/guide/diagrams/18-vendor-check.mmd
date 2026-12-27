@@ -1,0 +1,10 @@
+flowchart TB
+  I["Invoice says: 'SPN Fresh'"] --> K1["Name key: drop case, accents,<br/>punctuation, legal forms (PT, Ltd, Tbk ...)"]
+  P["PO says: 'PT Segar Pangan Nusantara'"] --> K2["Name key"]
+  K1 --> M{{"Both names in the<br/>supplier master?"}}
+  K2 --> M
+  M -- "yes, same supplier" --> OK["same or alias: no flag"]
+  M -- "yes, different suppliers" --> X["mismatch: exception,<br/>only a manager can override"]
+  M -- "not both" --> C{{"Keys equal, or one or two<br/>characters apart (OCR)?"}}
+  C -- yes --> OK
+  C -- no --> X

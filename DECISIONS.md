@@ -400,3 +400,109 @@ approved and exported invoices for that PO line, and the check becomes `invoiced
 billed <= received`. `POST /api/purchase-orders` (the ERP sync) re-matches every invoice still
 waiting on a human whose PO changed, or that had no PO at all, so a late goods receipt releases
 them by itself. Approved and exported invoices keep the match they were decided on.
+
+## D27. Real sign-in: OIDC with Keycloak, and a Keycloak-compatible dev IdP without Docker
+
+**Need:** D21 enforced roles but trusted the user id in the request body, so anyone who could
+reach the API could approve as the finance manager. Invoices are financial records, and
+approvals are the control an auditor checks first.
+
+| Option | Proof of identity | Local setup | Production path | Score |
+|---|---|---|---|---|
+| **OIDC (Authorization Code + PKCE in the browser, JWT checked by the API); Keycloak in compose, a small Keycloak-compatible dev IdP without Docker (chosen)** | Signed token: signature (JWKS), issuer, audience, expiry | Keycloak container, or one `uvicorn` command | Point the issuer at the customer's Okta or Entra ID; map groups to the three roles | **Best** |
+| Username and password stored in the app, session cookie | Yes | Simple | Every customer wants SSO; we would own password storage and resets | Weak |
+| API keys per user | Yes | Simple | No SSO, keys get shared | Weak |
+| Keep the trusted id, behind a VPN | No | None | Fails any audit | No |
+
+**Choice.** Realm roles `clerk`, `ap_manager` and `admin`, in that order (each role can do what
+the roles before it can). The API reads the person and their role **only** from the token
+(`app/auth.py`). A `reviewer` field in a request body is ignored, so a body cannot name someone
+else.
+
+| Endpoint group | Who |
+|---|---|
+| Health, the public CORD sample list and sample images | Anyone (public data) |
+| Everything else: documents, images, corrections, approvals, exports | Signed in, any role; approval rules as in D21 |
+| ERP syncs (`POST /api/purchase-orders`, `POST /api/suppliers`) | `admin` |
+
+The web app is a public client: it uses PKCE instead of a client secret and keeps tokens in
+`sessionStorage`. Document images need the token too, so the page fetches them with it and shows
+an object URL.
+
+**Demo users** live in `deploy/keycloak/realm-invoiceflow.json`, with obviously fake passwords:
+clara (clerk), mona and milan (ap_manager), adam (admin). A second manager exists so the
+segregation-of-duties rule can be shown: the manager who corrected an invoice cannot sign off its
+exception, but the other one can.
+
+**No bypass.** Tests sign their own tokens with a throwaway key (`backend/tests/tokens.py`), so
+pytest needs neither Docker nor an identity provider. Running without Docker uses `backend/devidp`,
+which serves Keycloak's URLs from the same realm file. Scripts such as the scenario runner use a
+second, dev-only client, `invoiceflow-cli`, with the password grant. That client exists only in
+the local realm, and the web client does not allow the password grant.
+
+**Tradeoffs.** Tokens in `sessionStorage` can be read by any script on the page, so an XSS bug
+would expose them. Production would add a backend-for-frontend that keeps tokens server-side.
+There are no refresh tokens: after 15 minutes the user signs in again, usually through a silent
+redirect because Keycloak still has a session. The Keycloak container needs about 0.5–1 GB, so its
+JVM heap is capped at 512 MB and the container at 1 GB.
+
+## D28. Supplier master with aliases: the vendor on the invoice must be the PO's vendor
+
+**Need:** an invoice from company A could be matched to company B's PO, and nothing compared the
+names. Lines and prices can agree when two suppliers sell the same goods, and paying the wrong
+company is a classic fraud path. But comparing raw names would flag "PT Kopi Gunung Mas"
+against "Kopi Gunung Mas Coffee" every day.
+
+| Option | Catches A-against-B | False alarms on name variants | Score |
+|---|---|---|---|
+| Exact string compare | Yes | Constant | No |
+| Fuzzy similarity only | Partly (similar names of different companies pass) | Some | Weak |
+| **Normalised name key + a supplier master with aliases, small OCR tolerance for unknown names (chosen)** | Yes | Only for names nobody has registered yet | **Best** |
+| Match on tax id (NPWP, VAT number) | Best | None | Needs the tax id read from every invoice and a master that has it: the next step |
+
+**Choice** (`app/suppliers.py`):
+- **Name key.** Case, accents, punctuation, `&` and legal forms (PT, CV, Tbk, Pte, Ltd, Inc, LLC,
+  GmbH, AG, S.A., W.L.L. and others) are dropped, and the remaining words are joined without
+  spaces. So "PT. Kopi Gunung Mas Tbk" and "kopi gunung mas" give the same key, and so does an
+  OCR read that lost a space ("PT DapurLengkap").
+- **Supplier master.** `POST /api/suppliers` (admin; the ERP sync) stores each supplier with its
+  aliases. A name that resolves to the PO vendor's entry is `same` or `alias`. A name that
+  resolves to another entry is a `mismatch`.
+- **Names not in the master** are compared by key, allowing one or two characters of OCR noise
+  (similarity ratio ≥ 0.9). Anything else is a `mismatch`.
+
+A mismatch makes the match an **exception**, with the reason "invoice is from X but PO-… is with
+Y", so only a manager can override it. A supplier sync re-checks waiting invoices, so adding an
+alias releases an invoice that was held only because of its name. The duplicate check uses the
+same master, so two aliases count as one supplier there too.
+
+**Tradeoffs.** A supplier missing from the master, with a trading name unlike its legal name,
+is held until someone adds the alias. That is the safe direction. The 0.9 noise ratio is a
+judgement call, not a measured number; tax ids would remove the need for it.
+
+## D29. Three-decimal currencies: dinars are priced in fils
+
+**Found:** KWD, BHD, OMR, JOD and TND (and LYD) have 1000 minor units. The code treated them
+like cent currencies, which caused three bugs:
+1. `parse_amount("KWD 1.250")` read **1,250** dinars. The rule "a separator followed by three
+   digits groups thousands" is right for rupiah and wrong here: a 1000× error.
+2. `fmt()` rounded every amount to two decimals, so 1.255 became 1.25 or 1.26.
+3. The tolerances used one cent instead of one fils.
+
+**Options:** a full money library with per-locale parsing (Babel, py-moneyed), or **a small table
+of decimals per currency, with the parser and formatter taking the currency (chosen)**. The
+invoices carry an ISO code or a symbol, so knowing the currency is the hard part, and that is
+already solved; a library would add weight for little gain.
+
+**Choice.** `money.decimals()` gives 0 for IDR, JPY, KRW and VND, 3 for the dinar group, and 2
+for everything else.
+- In a three-decimal currency, a lone separator, or a last separator that differs from the ones
+  before it, is the decimal point even with three digits after it. So "1,250.500" and "1.250,500"
+  are both 1250.5.
+- Values are stored rounded to the currency's decimals.
+- The minor unit is 0.001 and the rounding slack is 0.005.
+- The web app keeps each currency's ISO decimals (KWD 1.255).
+
+**Tradeoff.** "KWD 12,500" is ambiguous on paper. It is read as 12.5, because dinar invoices
+rarely group thousands without decimals, and the arithmetic check flags the invoice if that
+reading is wrong.

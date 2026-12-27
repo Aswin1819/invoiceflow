@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant B as Browser (web app)
+  participant K as Keycloak (identity provider)
+  participant A as InvoiceFlow+ API
+  B->>B: make a random verifier, keep it in this tab
+  B->>K: redirect to sign-in with hash(verifier) and a random state
+  K-->>B: sign-in page
+  B->>K: username + password
+  K-->>B: back to /callback with a one-time code and the same state
+  B->>B: check state
+  B->>K: code + verifier
+  K->>K: hash(verifier) equals the hash sent first?
+  K-->>B: access token (signed, 15 minutes)
+  B->>A: request with "Authorization: Bearer token"
+  A->>K: public keys (JWKS), fetched once and cached
+  A->>A: check signature, issuer, audience, expiry, role
+  A-->>B: data, or 401 (not signed in) / 403 (role not allowed)

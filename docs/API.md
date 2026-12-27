@@ -21,11 +21,18 @@ upload ─► OCR ─► extract (LLM) ─► validate ─► duplicate check �
 
 `status` ∈ `needs_review | exception | duplicate | pending_approval | approved | exported | rejected`
 
-**Who may act.** Every write names a `reviewer`, one of the user ids from `GET /api/users`
-(default `ap-clerk`, role clerk; `finance-manager`, role manager). An unknown id gets 403. A
-clerk approves up to the clerk limit and never an exception or a possible duplicate (403); a
-manager may override with `override_reason`, but not on a document they corrected (403). There
-is no login: the id is trusted (DECISIONS.md D21).
+**Sign-in.** Every endpoint except `/api/health`, `/api/samples` and the sample images needs
+`Authorization: Bearer <access token>` from the OIDC provider (Keycloak, the dev IdP, or the
+customer's IdP). The API checks the signature against the provider's JWKS, the issuer
+(`INVOICEFLOW_OIDC_ISSUER`), the audience (`invoiceflow-api`) and the expiry. A missing or bad
+token is 401. The user is the token's `preferred_username`, and their role is the strongest of
+the realm roles `clerk` < `ap_manager` < `admin` (none of them: 403). A `reviewer` field in a
+body is ignored. See DECISIONS.md D27.
+
+**Who may act.** A clerk approves up to the clerk limit, and never an exception or a possible
+duplicate (403). A manager may override with `override_reason`, but not on a document they
+corrected (403). Only an admin may call the ERP syncs (`POST /api/purchase-orders`,
+`POST /api/suppliers`).
 
 **Concurrent edits.** Every write may send `expected_version` (the `version` it last saw). If
 the document changed since, the API answers 409 and the client should reload. Every human action
@@ -44,11 +51,13 @@ bumps `version`.
 | GET | `/api/review-queue` | – | `DocumentSummary[]` with status `needs_review`, `exception`, `duplicate` or `pending_approval`, lowest confidence first |
 | GET | `/api/documents/{id}` | – | `DocumentDetail` |
 | GET | `/api/documents/{id}/image` | – | the image bytes |
-| PATCH | `/api/documents/{id}/fields/{name}` | `{"value": "123000", "reviewer": "ap-clerk", "expected_version"?: 3}` | `DocumentDetail` (re-validated + re-matched; supplier or number edits re-run the duplicate check) |
-| PATCH | `/api/documents/{id}/line-items/{idx}` | `{"description"?, "quantity"?, "unit_price"?, "amount"?, "reviewer", "expected_version"?}` | `DocumentDetail` |
-| POST | `/api/documents/{id}/approve` | `{"reviewer": "ap-clerk", "override_reason": null, "expected_version"?}` | `DocumentDetail`; 409 if exception/duplicate and no `override_reason`, or stale version; 403 for role or limit |
-| POST | `/api/documents/{id}/reject` | `{"reviewer": "ap-clerk", "reason": "...", "expected_version"?}` | `DocumentDetail` |
-| GET | `/api/users` | – | `{"base_currency": "IDR", "auto_approve_limit": 25000000, "users": AppUser[]}` |
+| PATCH | `/api/documents/{id}/fields/{name}` | `{"value": "123000", "expected_version"?: 3}` | `DocumentDetail` (re-validated + re-matched; supplier or number edits re-run the duplicate check) |
+| PATCH | `/api/documents/{id}/line-items/{idx}` | `{"description"?, "quantity"?, "unit_price"?, "amount"?, "expected_version"?}` | `DocumentDetail` |
+| POST | `/api/documents/{id}/approve` | `{"override_reason": null, "expected_version"?}` | `DocumentDetail`; 409 if exception/duplicate and no `override_reason`, or stale version; 403 for role or limit |
+| POST | `/api/documents/{id}/reject` | `{"reason": "...", "expected_version"?}` | `DocumentDetail` |
+| GET | `/api/me` | – | `Me`: the signed-in user as the API read them from the token |
+| POST | `/api/suppliers` | `SupplierIn[]` | `{"created": n, "updated": n, "rechecked": number[]}`: ERP sync of the supplier master (admin); re-matches waiting documents that have a PO |
+| GET | `/api/suppliers` | – | `SupplierIn[]` |
 | POST | `/api/purchase-orders` | `PurchaseOrderIn[]` | `{"created": n, "updated": n, "rechecked": number[]}`: ERP sync; upserts POs and goods receipts and re-matches documents still waiting on a human whose PO is in the batch or that had no PO |
 | POST | `/api/exports` | `{}` | `ExportBatch` – pushes every `approved` doc to the mock accounting system |
 | GET | `/api/exports` | – | `ExportBatch[]` |
@@ -117,6 +126,7 @@ type MatchLine = {
 type Match = {
   status: "matched" | "mismatch" | "no_po" | "pending" | "credit_note";
   currency: string | null;
+  supplier?: { status: "same" | "alias" | "mismatch"; invoice: string; po: string; code: string | null } | null;
   po_number: string | null;
   gr_number: string | null;
   vendor: string | null;
@@ -146,5 +156,7 @@ type Correction = { id: number; document_id: number; field: string; old_value: s
 type PurchaseOrder = { po_number: string; vendor: string; currency: string; total: number; lines: { description: string; quantity: number; unit_price: number }[]; gr_number: string | null };
 type PurchaseOrderIn = { po_number: string; vendor: string; currency?: string; lines: { description: string; quantity: number; unit_price: number }[];
                          gr_number?: string | null; gr_lines?: { description: string; received_qty: number }[] };
-type AppUser = { id: string; name: string; role: "clerk" | "manager" | string; approval_limit: number | null };
+type Me = { id: string; name: string; role: "clerk" | "ap_manager" | "admin"; approval_limit: number | null;
+            base_currency: string; auto_approve_limit: number };
+type SupplierIn = { code: string; name: string; aliases: string[] };   // aliases: other names the supplier prints
 ```

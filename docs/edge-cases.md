@@ -6,7 +6,8 @@ the pass started. **Now** is what it does after. Tests are in `backend/tests/`;
 `test_scenarios.py` holds the ones written in this pass. Decisions are in
 [`DECISIONS.md`](../DECISIONS.md).
 
-Legend: **Fixed** = a bug found and fixed in this pass, with a regression test. **OK** = already
+Legend: **Fixed** = a bug found and fixed in this pass, with a regression test ("after the
+pass": in the follow-up that closed the deferred items; those tests are in `test_integrations.py`). **OK** = already
 right, now covered by a test or scenario. **Decision** = a judgement call, scored in
 DECISIONS.md. **Deferred** = known and left for later, with the reason.
 
@@ -31,7 +32,7 @@ DECISIONS.md. **Deferred** = known and left for later, with the reason.
 | Tax printed as a word ("Tax exempt") | Read as 0, not flagged | Claude gave a None value at 0.6–0.75, so it was flagged with no reason (S2, S7) | "exempt", "nil", "-" are a grounded zero | Fixed (`test_tax_printed_as_exempt_is_a_grounded_zero`) |
 | VAT/GST in a foreign currency (SGD 4,905.00 with GST 9%) | Checked to the cent | Cent currencies used IDR-style rules | Currency read from "S$"; tolerances in minor units | Fixed (S5, `test_foreign_invoice_above_the_limit_waits_for_a_manager`) |
 | Currency on the invoice differs from the PO | Exception | Not checked | Exception "invoice is in X but the PO is in Y" | Fixed (`test_invoice_in_another_currency_than_its_po_is_an_exception`) |
-| Three-decimal currencies (KWD, BHD) | Correct minor unit | Not handled | Treated as 2 decimals | Deferred (no such supplier in scope; one table entry in `money.py`) |
+| Three-decimal currencies (KWD, BHD, OMR, JOD, TND) | "KWD 1.250" is 1.25; fils kept; tolerances in fils | "KWD 1.250" read as **1,250** (a 1000× error); amounts rounded to 2 decimals | Read and stored with 3 decimals; minor unit 0.001, slack 0.005; UI shows KWD 1.255 | Fixed after the pass (`test_amounts_are_read_in_the_currency_they_are_printed_in`, `test_a_kuwaiti_dinar_invoice_matches_and_keeps_its_fils`, D29) |
 
 ## Matching against the PO
 
@@ -45,7 +46,7 @@ DECISIONS.md. **Deferred** = known and left for later, with the reason.
 | OCR drops spaces ("Takeawaybox750ml") or Claude adds a unit ("(pcs)") | Still the PO line | "not on PO", so the late goods receipt could not release it | Matched; product codes like "HPL754DR" still kept apart | Fixed in two steps after real runs 1 and 2 (`test_ocr_that_drops_spaces_still_matches_the_po_line`) |
 | No PO number on the invoice | PO found from the lines | Found | Found (S8: 26 lines, score 1.00) | OK (S8) |
 | A printed PO number that does not exist | Flagged, never silently swapped | No printed PO was read | Flagged; any auto-matched PO needs review | Fixed (`test_printed_po_that_does_not_exist_is_flagged`) |
-| Vendor on the invoice differs from the PO's vendor | Flagged | Not checked | Not checked | Deferred (needs a supplier master with aliases; a name compare alone would flag "PT X" vs "X Tbk" daily) |
+| Vendor on the invoice differs from the PO's vendor | Flagged; known aliases and legal-form variants not flagged | Not checked | Exception "invoice is from X but PO-… is with Y"; aliases from the supplier master and variants like "PT X Tbk" / "X" pass; adding an alias releases a held invoice | Fixed after the pass (`test_invoice_from_another_company_than_the_po_is_flagged`, `test_a_known_alias_is_not_flagged`, `test_adding_the_alias_later_releases_the_invoice`, D28) |
 
 ## Reading the document
 
@@ -79,18 +80,21 @@ DECISIONS.md. **Deferred** = known and left for later, with the reason.
 | Clerk approves above their limit | Refused, with amount and limit | Allowed | 403 "IDR 58,860,000 is above your approval limit of IDR 25,000,000" | Fixed (S5) |
 | Clerk overrides an exception or duplicate | Refused | Allowed | 403 | Fixed (S2, `test_only_a_manager_overrides_and_never_on_their_own_edits`) |
 | Manager overrides on an invoice they corrected | Refused (segregation of duties) | Allowed | 403 | Fixed (same test) |
-| Unknown user id | Refused | Any name accepted | 403 | Fixed (`test_unknown_user_cannot_act`) |
+| Account with no InvoiceFlow role | Refused | Any name accepted | 403 | Fixed (`test_an_account_without_an_invoiceflow_role_cannot_act`) |
 | Foreign currency with no configured rate | Treated as above every limit | (no limits) | Needs a manager | Fixed (D21) |
 | Two reviewers: clerk saves from a screen opened before the manager approved | 409 "reload", not a silent overwrite | Last write won | 409; the UI reloads | Fixed (S5, `test_a_save_from_a_stale_screen_is_refused`, D22) |
 | Two requests at the same instant | One wins, the other gets 409 | Possible lost update | Version checked at commit (`version_id_col`) → 409 | Fixed (D22) |
-| Real login / SSO | Identity is proven | None | None: the user id is trusted | Deferred (D21; first change before real use) |
+| Real login / SSO | Identity is proven | None: the user id in the body was trusted | OIDC sign-in (Keycloak in compose, the customer's IdP in production); the API checks signature, issuer, audience and expiry, and reads the user and role only from the token | Fixed after the pass (`test_requests_without_a_valid_token_are_refused`, `test_full_pkce_sign_in_against_the_dev_idp_is_accepted_by_the_api`, D27) |
+| Request with no token, an expired one, one signed with another key, for another audience or from another issuer | 401 | (no tokens) | 401 with the reason | Fixed (`test_requests_without_a_valid_token_are_refused`) |
+| A body that names someone else (`"reviewer": "mona"`) | Ignored; the token decides | It decided who acted | Ignored: the clerk stays the clerk, with the clerk's limit | Fixed (`test_the_body_cannot_name_someone_else`) |
+| Clerk or manager runs the ERP sync | Refused: admin only | Allowed | 403 | Fixed (`test_roles_come_from_the_token_and_gate_the_erp_syncs`) |
 
 ## What is still open
 
-- **Vendor name vs PO vendor**: needs a supplier master with aliases.
 - **Linking a credit note to the invoice it reduces**, and checking it does not exceed it (D24).
-- **Three-decimal currencies**.
-- **SSO** in front of the API (D21).
+- **Matching suppliers by tax id** (NPWP, VAT number) instead of names (D28).
+- **Tokens in the browser**: kept in `sessionStorage`; production would use a
+  backend-for-frontend with an httpOnly cookie, and refresh tokens (D27).
 - **Schema migrations** are additive `ALTER TABLE ADD COLUMN` at start-up (`db.add_missing_columns`);
   a real deployment wants Alembic.
 - **Live exchange rates**: the static table is only for approval limits.

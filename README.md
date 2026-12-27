@@ -59,8 +59,12 @@ upload ─► OCR tokens ─► Claude extraction ─► validate ─► duplica
 - **Duplicates.** An identical file; the same invoice number from the same supplier; or the
   same amounts re-sent under a new number. The same number from a *different* supplier is noted,
   not held.
+- **Sign-in.** OpenID Connect: the web app signs in with Authorization Code + PKCE against
+  Keycloak (in compose) or the customer's Okta or Entra ID. The API checks every token (signature
+  via JWKS, issuer, audience, expiry) and reads the user and role only from it (D27).
 - **Roles and limits.** An AP clerk approves clean invoices up to IDR 25M; a finance manager
   approves above that and overrides exceptions, but not on an invoice they corrected themselves.
+  Only an admin runs the ERP syncs.
   Clean invoices above the auto-approve limit wait as "awaiting manager". Foreign amounts are
   converted for the limits only.
 - **Review.** A queue sorted by lowest confidence. You can edit fields and lines inline; each
@@ -69,8 +73,13 @@ upload ─► OCR tokens ─► Claude extraction ─► validate ─► duplica
 - **Credit notes** never go through the PO match or auto-approval, and export as vendor credits.
 - **Input.** PNG, JPEG and PDF (up to 10 pages, stacked into one image). Documents outside the
   dataset are read by a local OCR engine (RapidOCR), so they get citation boxes too.
-- **ERP sync and export.** `POST /api/purchase-orders` loads POs and goods receipts and
-  re-checks invoices that were waiting on them. Export sends one bill or vendor credit per
+- **Supplier master.** The vendor on the invoice must be the PO's vendor. Names are compared
+  without case, punctuation or legal forms (PT, Ltd, Tbk, GmbH ...), and known aliases pass; a real
+  mismatch is an exception (D28).
+- **Any currency's decimals.** Rupiah has none, dinars (KWD, BHD, OMR, JOD, TND) have three:
+  "KWD 1.250" is read as 1.25, not 1,250 (D29).
+- **ERP sync and export.** `POST /api/purchase-orders` and `POST /api/suppliers` load POs, goods
+  receipts and the supplier master, and re-check invoices that were waiting on them. Export sends one bill or vendor credit per
   document with an idempotency key, so re-running an export never double-books.
 
 ## Data: real, plus one derived layer
@@ -104,6 +113,8 @@ text at 4.5:1 or better, and focus rings and form-field borders at 3:1 or better
 |---|---|---|
 | API | `backend/app/main.py` (FastAPI) | thin HTTP layer; contract in [`docs/API.md`](docs/API.md) |
 | Pipeline | `backend/app/pipeline.py` | **start reading here**: ingest, route, corrections, approve |
+| Sign-in | `backend/app/auth.py`, `web/lib/oidc.ts` | JWT checks and roles; PKCE in the browser; `backend/devidp/` plays Keycloak without Docker |
+| Suppliers | `backend/app/suppliers.py` | name keys, aliases, vendor-vs-PO check |
 | OCR | `backend/app/ocr.py` | CORD lookup by image hash, then local RapidOCR; the seam for Textract and the like |
 | Extraction | `backend/app/extraction/` | `prompt.py`, `schema.py`, `llm.py` (Claude Code / Anthropic / Fake / Replay), `validate.py`, `baseline.py` |
 | Matching | `backend/app/matching.py` | PO lookup + 3-way match |
@@ -113,7 +124,7 @@ text at 4.5:1 or better, and focus rings and form-field borders at 3:1 or better
 | Evals | `evals/run_eval.py`, `evals/promptfoo/` | corpus metrics + CI gate; promptfoo per-receipt suite |
 | CI | `.github/workflows/ci.yml` | ruff, ESLint, Prettier, pytest on SQLite and Postgres, web build, eval quality gate |
 
-Ports: API **8101**, web **3101**, Postgres **5501**.
+Ports: API **8101**, web **3101**, Postgres **5501**, Keycloak or the dev IdP **8301**.
 
 ## How to run
 
@@ -136,7 +147,12 @@ python -m venv .venv
 Optional: `copy .env.example .env` and edit it. The API reads `.env` at start-up; variables
 already set in your shell win.
 
-**2a. Without Docker (SQLite)**: the path tested end to end on Windows.
+**2a. Without Docker (SQLite)**: the path tested end to end on Windows. The first command
+starts `backend/devidp`, a small sign-in server that plays Keycloak from the same realm file.
+
+```powershell
+.venv\Scripts\python -m uvicorn devidp.app:app --app-dir backend --port 8301
+```
 
 ```powershell
 .venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8101
@@ -146,11 +162,28 @@ already set in your shell win.
 cd web; npm install; npm run dev
 ```
 
-Open http://localhost:3101, go to **Add invoices**, and click **Process** on any real receipt.
+Open http://localhost:3101 and sign in with a demo user from
+[`deploy/keycloak/realm-invoiceflow.json`](deploy/keycloak/realm-invoiceflow.json):
 
-**2b. With Docker (Postgres):** verified on 2026-12-25 (Docker 29.10, Compose v5.8): all three
-services report healthy, a sample is ingested, matched, approved and exported, and the web app
-serves the document page. Images: API about 660 MB, web about 1.05 GB.
+| User | Password | Role |
+|---|---|---|
+| clara | clara-dev-pw | clerk: approves clean invoices up to IDR 25M |
+| mona, milan | mona-dev-pw, milan-dev-pw | ap_manager: any amount, overrides |
+| adam | adam-dev-pw | admin: also the ERP syncs |
+
+These are fake demo accounts for local use only. Then go to **Add invoices** and click
+**Process** on any real receipt.
+
+**2b. With Docker (Postgres + Keycloak):** verified on 2026-12-27 (Docker 29.10). All four
+services report healthy. In a browser, the web app sends you to Keycloak's sign-in page (PKCE
+S256), and after you sign in as clara it returns to the page you started from as "Clara Clerk ·
+AP clerk". A sample is processed and its image loads with the token, and signing out goes through
+Keycloak and back to the sign-in screen. Over the API: no token gives 401 and a wrong password
+401. Tokens for clara, mona and adam resolve to clerk, ap_manager and admin, and only adam may run
+the supplier sync. Keycloak used about 610 MB under its 1 GB cap.
+
+Sign in with the same demo users as in 2a. Keycloak's own admin console is at
+http://localhost:8301 (admin / admin, local only).
 
 ```powershell
 docker compose up --build      # fetch the data on the host first (step 1); ./data is mounted
@@ -257,9 +290,9 @@ goes missing). Without a cache it gates the offline pipeline with `evals/gate.js
   from the `corrections` table (exercise 3 in LEARNING.md).
 - **The PO search is O(#POs) per invoice** and uses no "already consumed" state. That is fine
   for a demo, not for 100k open POs.
-- **No authentication.** Roles, limits and segregation of duties are enforced, but the API
-  trusts the user id it is sent (the UI's "Acting as" switcher). Put SSO in front before real
-  use (D21).
+- **Tokens live in the browser tab** (`sessionStorage`), with no refresh tokens. Production
+  would add a backend-for-frontend with an httpOnly cookie (D27).
+- **Suppliers are matched by name**, not yet by tax id (D28).
 - **Static exchange rates**, used only for approval limits (`INVOICEFLOW_FX`).
 - **One API process.** Exports are serialised with an in-process lock. Several API workers
   would need a row lock (`SELECT ... FOR UPDATE`) in Postgres instead.

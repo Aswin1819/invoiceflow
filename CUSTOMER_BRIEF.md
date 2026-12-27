@@ -44,7 +44,8 @@ mismatches caught before payment.
 - The accounting export is a mock with real idempotency semantics. The NetSuite/Xero connector
   is pilot work.
 - Roles and approval limits are enforced (clerk up to IDR 25M, manager above, segregation of
-  duties), but there is no SSO yet: the user id is trusted. SSO comes before go-live.
+  duties), with OIDC sign-in (Keycloak locally). Go-live points it at her Okta or Entra ID, with
+  groups mapped to the clerk / manager / admin roles.
 
 **Risks and mitigations.**
 - *Wrong values auto-approved* → confidence is capped by checks we can verify (grounding,
