@@ -43,10 +43,11 @@ from .extraction.validate import (
     finalize,
     reconcile,
 )
-from .matching import InvoiceLine, find_po, similarity, three_way_match
+from .matching import InvoiceLine, find_po, three_way_match
 from .models import Correction, Document, Event, ExtractedField, LineItem, PurchaseOrder, utcnow
-from .money import fmt, parse_amount, parse_quantity
+from .money import decimals, fmt, parse_amount, parse_quantity
 from .ocr import OcrDocument, OcrService, sha256_bytes
+from .suppliers import same_supplier, vendor_check
 
 FINAL = {"approved", "exported", "rejected"}
 BILLED = ("approved", "exported")  # statuses whose quantities count as already invoiced
@@ -82,7 +83,7 @@ def document_type(doc: Document) -> str:
 def amount_in_base(doc: Document, settings: Settings) -> float | None:
     """The invoice total in the base currency, for approval limits. None (no total,
     or no exchange rate) is treated as above every limit."""
-    total = parse_amount(field_value(doc, "total"))
+    total = parse_amount(field_value(doc, "total"), doc.currency)
     if total is None:
         return None
     return settings.to_base(total, doc.currency)
@@ -228,21 +229,9 @@ def fingerprint(doc: Document) -> str | None:
     return json.dumps([total, amounts])
 
 
-_LEGAL_FORMS = {"pt", "cv", "tbk", "pte", "ltd", "inc", "llc", "co", "corp", "gmbh", "bv", "sdn", "bhd"}
-
-
 def invoice_key(number: str | None) -> str:
     """'INV-0912', 'inv 0912' and 'INV/0912' are the same printed number."""
     return re.sub(r"[^A-Z0-9]", "", (number or "").upper())
-
-
-def same_supplier(a: str | None, b: str | None) -> bool | None:
-    """True/False when both names are known, None when either is missing.
-    Legal forms ("PT", "Pte Ltd") are ignored; spelling variants still match."""
-    if not a or not b:
-        return None
-    strip = lambda s: " ".join(w for w in re.findall(r"[a-z0-9]+", s.lower()) if w not in _LEGAL_FORMS)  # noqa: E731
-    return similarity(strip(a), strip(b)) >= 0.5
 
 
 def _check_duplicate(session: Session, doc: Document) -> None:
@@ -268,7 +257,7 @@ def _check_duplicate(session: Session, doc: Document) -> None:
         for o in others:
             if invoice_key(field_value(o, "invoice_number")) != me_num or document_type(o) != me_type:
                 continue
-            if same_supplier(me_sup, field_value(o, "supplier_name")) is False:
+            if same_supplier(session, me_sup, field_value(o, "supplier_name")) is False:
                 log(doc, "note", f"#{o.id} has the same invoice number from a different supplier: not a duplicate")
                 continue
             doc.duplicate_of = o.id
@@ -282,7 +271,7 @@ def _check_duplicate(session: Session, doc: Document) -> None:
             o_cur = field_value(o, "currency")
             if me_cur and o_cur and me_cur != o_cur:
                 continue
-            if same_supplier(me_sup, field_value(o, "supplier_name")) is False:
+            if same_supplier(session, me_sup, field_value(o, "supplier_name")) is False:
                 continue
             o_num_raw = field_value(o, "invoice_number")
             doc.duplicate_of = o.id
@@ -391,6 +380,14 @@ def rematch(session: Session, svc: Services, doc: Document) -> None:
     doc.currency = printed_cur or (po or {}).get("currency") or svc.settings.base_currency
     before = invoiced_before(session, doc, po["po_number"]) if po else {}
     doc.match = three_way_match(lines, po, svc.settings.price_tolerance, printed_cur, before)
+    if po:
+        supplier = field_value(doc, "supplier_name")
+        check = vendor_check(session, supplier, po["vendor"])
+        doc.match["supplier"] = check
+        if check and check["status"] == "mismatch":
+            # Paying one company against another company's PO is the classic fraud path.
+            doc.match["status"] = "mismatch"
+            doc.match["issues"].append(f"invoice is from {supplier!r} but {po['po_number']} is with {po['vendor']!r}")
     doc.vendor = doc.match.get("vendor")
     route(doc, svc.settings)
 
@@ -432,13 +429,6 @@ def _editable(doc: Document) -> None:
         raise ActionError(f"document is {doc.status}", 409)
 
 
-def user_for(svc: Services, reviewer: str) -> User:
-    user = svc.settings.users.get(reviewer)
-    if user is None:
-        raise ActionError(f"unknown user {reviewer!r}", 403)
-    return user
-
-
 def check_version(doc: Document, expected: int | None) -> None:
     """Refuse an action based on a stale screen: someone else saved in between."""
     if expected is not None and expected != doc.version:
@@ -455,10 +445,10 @@ def correct_field(
     doc: Document,
     name: str,
     value: str | None,
-    reviewer: str,
+    user: User,
     expected_version: int | None = None,
 ) -> None:
-    user_for(svc, reviewer)
+    reviewer = user.id
     check_version(doc, expected_version)
     _editable(doc)
     touch(doc)
@@ -488,9 +478,10 @@ def correct_field(
     f = next((f for f in doc.fields if f.name == name), None)
     if f is None or name not in HEADER_FIELDS:
         raise ActionError(f"unknown field {name!r}", 404)
-    new = fmt(parse_amount(value)) if value not in (None, "") else None
+    cur = field_value(doc, "currency") or doc.currency
+    new = fmt(parse_amount(value, cur), cur) if value not in (None, "") else None
     if new is not None and document_type(doc) == "credit_note":
-        new = fmt(abs(float(new)))
+        new = fmt(abs(float(new)), cur)
     if value not in (None, "") and new is None:
         raise ActionError(f"{value!r} is not an amount")
     session.add(
@@ -547,10 +538,10 @@ def correct_line(
     doc: Document,
     idx: int,
     changes: dict,
-    reviewer: str,
+    user: User,
     expected_version: int | None = None,
 ) -> None:
-    user_for(svc, reviewer)
+    reviewer = user.id
     check_version(doc, expected_version)
     _editable(doc)
     touch(doc)
@@ -564,7 +555,11 @@ def correct_line(
         new = (
             str(raw).strip()
             if key == "description"
-            else (parse_quantity(raw) if key == "quantity" else parse_amount(raw))
+            else (
+                parse_quantity(raw)
+                if key == "quantity"
+                else parse_amount(raw, field_value(doc, "currency") or doc.currency)
+            )
         )
         if key in ("unit_price", "amount") and new is not None and document_type(doc) == "credit_note":
             new = abs(new)
@@ -633,18 +628,18 @@ def _after_edit(session: Session, svc: Services, doc: Document) -> None:
 
 
 def _money(amount: float, currency: str) -> str:
-    return f"{currency} {amount:,.2f}".rstrip("0").rstrip(".")
+    return f"{currency} {amount:,.{decimals(currency)}f}"
 
 
 def approve(
     session: Session,
     svc: Services,
     doc: Document,
-    reviewer: str,
+    user: User,
     override_reason: str | None,
     expected_version: int | None = None,
 ) -> None:
-    user = user_for(svc, reviewer)
+    reviewer = user.id
     check_version(doc, expected_version)
     if doc.status in ("exported", "rejected"):
         raise ActionError(f"document is {doc.status}", 409)
@@ -656,7 +651,7 @@ def approve(
         raise ActionError("3-way match failed: approving needs an override_reason", 409)
     if doc.duplicate_of and not reason:
         raise ActionError(f"possible duplicate of #{doc.duplicate_of}: approving needs an override_reason", 409)
-    if override and user.role != "manager":
+    if override and not user.is_manager:
         raise ActionError("only a finance manager can approve an exception or a possible duplicate", 403)
     if override:
         own_edits = session.scalars(
@@ -686,8 +681,8 @@ def approve(
     log(doc, "approved", f"{reviewer}" + (f" (override: {reason})" if reason else ""))
 
 
-def reject(svc: Services, doc: Document, reviewer: str, reason: str, expected_version: int | None = None) -> None:
-    user_for(svc, reviewer)
+def reject(svc: Services, doc: Document, user: User, reason: str, expected_version: int | None = None) -> None:
+    reviewer = user.id
     check_version(doc, expected_version)
     if doc.status == "exported":
         raise ActionError("document already exported", 409)

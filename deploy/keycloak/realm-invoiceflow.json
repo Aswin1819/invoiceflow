@@ -1,0 +1,64 @@
+{
+  "realm": "invoiceflow",
+  "enabled": true,
+  "displayName": "InvoiceFlow+ (local dev)",
+  "sslRequired": "none",
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      {"name": "clerk", "description": "AP clerk: uploads invoices, corrects values, approves clean invoices up to the clerk limit, rejects"},
+      {"name": "ap_manager", "description": "Finance manager: approves any amount and overrides exceptions and possible duplicates"},
+      {"name": "admin", "description": "Administrator: everything a manager can do, plus the ERP syncs (purchase orders, suppliers)"}
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "invoiceflow-web",
+      "name": "InvoiceFlow+ web app",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:3101/callback"],
+      "webOrigins": ["http://localhost:3101"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3101/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-invoiceflow-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.custom.audience": "invoiceflow-api", "access.token.claim": "true", "id.token.claim": "false"}
+        }
+      ]
+    },
+    {
+      "clientId": "invoiceflow-cli",
+      "name": "InvoiceFlow+ scripts (local dev only: scenario runner, smoke tests)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "audience-invoiceflow-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.custom.audience": "invoiceflow-api", "access.token.claim": "true", "id.token.claim": "false"}
+        }
+      ]
+    }
+  ],
+  "users": [
+    {"username": "clara", "firstName": "Clara", "lastName": "Clerk", "email": "clara@nusarasa.test", "emailVerified": true, "enabled": true,
+     "realmRoles": ["clerk"], "credentials": [{"type": "password", "value": "clara-dev-pw", "temporary": false}]},
+    {"username": "mona", "firstName": "Mona", "lastName": "Manager", "email": "mona@nusarasa.test", "emailVerified": true, "enabled": true,
+     "realmRoles": ["ap_manager"], "credentials": [{"type": "password", "value": "mona-dev-pw", "temporary": false}]},
+    {"username": "milan", "firstName": "Milan", "lastName": "Manager", "email": "milan@nusarasa.test", "emailVerified": true, "enabled": true,
+     "realmRoles": ["ap_manager"], "credentials": [{"type": "password", "value": "milan-dev-pw", "temporary": false}]},
+    {"username": "adam", "firstName": "Adam", "lastName": "Admin", "email": "adam@nusarasa.test", "emailVerified": true, "enabled": true,
+     "realmRoles": ["admin"], "credentials": [{"type": "password", "value": "adam-dev-pw", "temporary": false}]}
+  ]
+}

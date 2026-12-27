@@ -35,3 +35,4 @@ web/.npmrc
 docs/guide/.npmrc
 docs/guide/.puppeteerrc.cjs
 scripts/dev-env.ps1
+data/devidp-key.pem

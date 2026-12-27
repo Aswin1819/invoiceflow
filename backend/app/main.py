@@ -21,12 +21,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
-from . import pipeline, serializers
-from .config import Settings, get_settings
+from . import auth, pipeline, serializers
+from .config import Settings, User, get_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .erp import MockErp, export_approved
 from .extraction.llm import LLMClient, make_client
-from .models import Correction, Document, ExportBatch, PurchaseOrder
+from .models import Correction, Document, ExportBatch, PurchaseOrder, Supplier
 from .ocr import OcrService
 from .seed import seed_purchase_orders
 from .serializers import iso
@@ -37,11 +37,11 @@ class SampleIn(BaseModel):
     po_number: str | None = None
 
 
-# Every write names the acting user (`reviewer`, one of INVOICEFLOW_USERS) and may
-# send the document `version` it was shown (`expected_version`): a stale one is a 409.
+# The acting user comes from the access token (app/auth.py), never from the body.
+# Every write may send the document `version` it was shown (`expected_version`):
+# a stale one is a 409.
 class FieldIn(BaseModel):
     value: str | None
-    reviewer: str = "ap-clerk"
     expected_version: int | None = None
 
 
@@ -50,18 +50,15 @@ class LineIn(BaseModel):
     quantity: str | float | None = None
     unit_price: str | float | None = None
     amount: str | float | None = None
-    reviewer: str = "ap-clerk"
     expected_version: int | None = None
 
 
 class ApproveIn(BaseModel):
-    reviewer: str = "ap-clerk"
     override_reason: str | None = None
     expected_version: int | None = None
 
 
 class RejectIn(BaseModel):
-    reviewer: str = "ap-clerk"
     reason: str = ""
     expected_version: int | None = None
 
@@ -75,6 +72,12 @@ class PoLineIn(BaseModel):
 class GrLineIn(BaseModel):
     description: str
     received_qty: float = Field(ge=0)
+
+
+class SupplierIn(BaseModel):
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=255)
+    aliases: list[str] = []
 
 
 class PurchaseOrderIn(BaseModel):
@@ -160,7 +163,11 @@ def pdf_to_png(data: bytes) -> tuple[bytes, int]:
 REVIEW_STATUSES = ("needs_review", "exception", "duplicate", "pending_approval")  # a human must act
 
 
-def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, llm: LLMClient | None = None, key_for: Callable | None = None
+) -> FastAPI:
+    """`key_for(token, settings)` returns the key that signed a token; by default it is
+    fetched from the identity provider's JWKS. Tests pass a local test key."""
     settings = settings or get_settings()
     engine = make_engine(settings.database_url)
     if settings.database_url.startswith("sqlite"):
@@ -179,6 +186,8 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"], allow_headers=["*"]
     )
     app.state.svc = svc
+    app.state.key_for = key_for or auth.jwks_key
+    signed_in, admin = Depends(auth.require("clerk")), Depends(auth.require("admin"))
 
     def db() -> Iterator[Session]:
         yield from session_scope(factory)
@@ -202,19 +211,19 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     def health():
         return {"ok": True, "llm": svc.llm.name, "model": svc.llm.model, "db": engine.dialect.name}
 
-    @app.get("/api/users")
-    def users():
+    @app.get("/api/me")
+    def me(user: User = signed_in):
         return {
+            "id": user.id,
+            "name": user.name,
+            "role": user.role,
+            "approval_limit": user.approval_limit,
             "base_currency": settings.base_currency,
             "auto_approve_limit": settings.auto_approve_limit,
-            "users": [
-                {"id": u.id, "name": u.name, "role": u.role, "approval_limit": u.approval_limit}
-                for u in settings.users.values()
-            ],
         }
 
     @app.get("/api/stats")
-    def stats(s: Session = Depends(db)):
+    def stats(s: Session = Depends(db), _: User = signed_in):
         rows = s.execute(select(Document.status, func.count()).group_by(Document.status)).all()
         by_status = {k: v for k, v in rows}
         total = sum(by_status.values())
@@ -255,7 +264,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         return FileResponse(p, media_type="image/png")
 
     @app.post("/api/documents/from-sample")
-    def from_sample(body: SampleIn, s: Session = Depends(db)):
+    def from_sample(body: SampleIn, s: Session = Depends(db), _: User = signed_in):
         p = settings.cord_dir / "images" / f"{Path(body.sample_id).name}.png"
         if not p.exists():
             raise HTTPException(404, "unknown sample")
@@ -264,7 +273,12 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         return serializers.detail(doc)
 
     @app.post("/api/documents")
-    def upload(file: UploadFile = File(...), po_number: str | None = Form(None), s: Session = Depends(db)):
+    def upload(
+        file: UploadFile = File(...),
+        po_number: str | None = Form(None),
+        s: Session = Depends(db),
+        _: User = signed_in,
+    ):
         data = file.file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
             raise HTTPException(413, "file too large (max 15 MB)")
@@ -286,24 +300,24 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         return serializers.detail(doc)
 
     @app.get("/api/documents")
-    def list_documents(status: str | None = None, s: Session = Depends(db)):
+    def list_documents(status: str | None = None, s: Session = Depends(db), _: User = signed_in):
         q = select(Document).order_by(Document.id.desc())
         if status:
             q = q.where(Document.status == status)
         return [serializers.summary(d) for d in s.scalars(q).all()]
 
     @app.get("/api/review-queue")
-    def review_queue(s: Session = Depends(db)):
+    def review_queue(s: Session = Depends(db), _: User = signed_in):
         docs = s.scalars(select(Document).where(Document.status.in_(REVIEW_STATUSES))).all()
         out = [serializers.summary(d) for d in docs]
         return sorted(out, key=lambda d: (d["min_confidence"] if d["min_confidence"] is not None else -1, d["id"]))
 
     @app.get("/api/documents/{doc_id}")
-    def get_document(doc_id: int, s: Session = Depends(db)):
+    def get_document(doc_id: int, s: Session = Depends(db), _: User = signed_in):
         return serializers.detail(get_doc(doc_id, s))
 
     @app.get("/api/documents/{doc_id}/image")
-    def document_image(doc_id: int, s: Session = Depends(db)):
+    def document_image(doc_id: int, s: Session = Depends(db), _: User = signed_in):
         doc = get_doc(doc_id, s)
         p = Path(doc.image_path)
         if not p.exists():
@@ -311,28 +325,28 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         return FileResponse(p, media_type="image/png" if p.suffix == ".png" else "image/jpeg")
 
     @app.patch("/api/documents/{doc_id}/fields/{name}")
-    def patch_field(doc_id: int, name: str, body: FieldIn, s: Session = Depends(db)):
+    def patch_field(doc_id: int, name: str, body: FieldIn, s: Session = Depends(db), user: User = signed_in):
         doc = get_doc(doc_id, s)
-        act(s, pipeline.correct_field, s, svc, doc, name, body.value, body.reviewer, body.expected_version)
+        act(s, pipeline.correct_field, s, svc, doc, name, body.value, user, body.expected_version)
         return serializers.detail(doc)
 
     @app.patch("/api/documents/{doc_id}/line-items/{idx}")
-    def patch_line(doc_id: int, idx: int, body: LineIn, s: Session = Depends(db)):
+    def patch_line(doc_id: int, idx: int, body: LineIn, s: Session = Depends(db), user: User = signed_in):
         doc = get_doc(doc_id, s)
-        changes = body.model_dump(exclude={"reviewer", "expected_version"})
-        act(s, pipeline.correct_line, s, svc, doc, idx, changes, body.reviewer, body.expected_version)
+        changes = body.model_dump(exclude={"expected_version"})
+        act(s, pipeline.correct_line, s, svc, doc, idx, changes, user, body.expected_version)
         return serializers.detail(doc)
 
     @app.post("/api/documents/{doc_id}/approve")
-    def approve(doc_id: int, body: ApproveIn, s: Session = Depends(db)):
+    def approve(doc_id: int, body: ApproveIn, s: Session = Depends(db), user: User = signed_in):
         doc = get_doc(doc_id, s)
-        act(s, pipeline.approve, s, svc, doc, body.reviewer, body.override_reason, body.expected_version)
+        act(s, pipeline.approve, s, svc, doc, user, body.override_reason, body.expected_version)
         return serializers.detail(doc)
 
     @app.post("/api/documents/{doc_id}/reject")
-    def reject(doc_id: int, body: RejectIn, s: Session = Depends(db)):
+    def reject(doc_id: int, body: RejectIn, s: Session = Depends(db), user: User = signed_in):
         doc = get_doc(doc_id, s)
-        act(s, pipeline.reject, svc, doc, body.reviewer, body.reason, body.expected_version)
+        act(s, pipeline.reject, svc, doc, user, body.reason, body.expected_version)
         return serializers.detail(doc)
 
     def batch_json(b: ExportBatch) -> dict:
@@ -350,7 +364,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     export_lock = threading.Lock()
 
     @app.post("/api/exports")
-    def create_export(s: Session = Depends(db)):
+    def create_export(s: Session = Depends(db), _: User = signed_in):
         with export_lock:
             try:
                 batch = export_approved(s)
@@ -361,11 +375,11 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
             return batch_json(batch)
 
     @app.get("/api/exports")
-    def list_exports(s: Session = Depends(db)):
+    def list_exports(s: Session = Depends(db), _: User = signed_in):
         return [batch_json(b) for b in s.scalars(select(ExportBatch).order_by(ExportBatch.id.desc())).all()]
 
     @app.get("/api/corrections")
-    def corrections(s: Session = Depends(db)):
+    def corrections(s: Session = Depends(db), _: User = signed_in):
         rows = s.scalars(select(Correction).order_by(Correction.id.desc())).all()
         return [
             {
@@ -381,7 +395,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         ]
 
     @app.post("/api/purchase-orders")
-    def sync_purchase_orders(body: list[PurchaseOrderIn], s: Session = Depends(db)):
+    def sync_purchase_orders(body: list[PurchaseOrderIn], s: Session = Depends(db), _: User = admin):
         """Upsert POs and goods receipts, as a nightly ERP sync would. Invoices still
         waiting on a human whose PO changed, or that had no PO at all, are matched
         again: a goods receipt that arrives later releases them. Approved and
@@ -413,8 +427,39 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
                 rechecked.append(doc.id)
         return {"created": created, "updated": updated, "rechecked": rechecked}
 
+    @app.post("/api/suppliers")
+    def sync_suppliers(body: list[SupplierIn], s: Session = Depends(db), _: User = admin):
+        """Upsert the supplier master from the ERP. Invoices still waiting on a human
+        that have a PO are matched again, so a newly added alias clears a vendor flag."""
+        created = updated = 0
+        for sup in body:
+            row = s.get(Supplier, sup.code)
+            if row is None:
+                row = Supplier(code=sup.code)
+                s.add(row)
+                created += 1
+            else:
+                updated += 1
+            row.name, row.aliases = sup.name, [a for a in sup.aliases if a.strip()]
+        s.flush()
+        rechecked = []
+        for doc in s.scalars(select(Document).where(Document.status.in_(REVIEW_STATUSES))).all():
+            if doc.po_number:
+                before = doc.status
+                pipeline.rematch(s, svc, doc)
+                if doc.status != before:
+                    pipeline.log(doc, "rechecked", "supplier master updated by the ERP sync")
+                    pipeline.touch(doc)
+                rechecked.append(doc.id)
+        return {"created": created, "updated": updated, "rechecked": rechecked}
+
+    @app.get("/api/suppliers")
+    def suppliers(s: Session = Depends(db), _: User = signed_in):
+        rows = s.scalars(select(Supplier).order_by(Supplier.code)).all()
+        return [{"code": r.code, "name": r.name, "aliases": r.aliases or []} for r in rows]
+
     @app.get("/api/purchase-orders")
-    def purchase_orders(s: Session = Depends(db)):
+    def purchase_orders(s: Session = Depends(db), _: User = signed_in):
         return [
             {
                 "po_number": p.po_number,
@@ -428,7 +473,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         ]
 
     @app.get("/mock-erp/bills")
-    def erp_bills(s: Session = Depends(db)):
+    def erp_bills(s: Session = Depends(db), _: User = signed_in):
         return [
             {
                 "bill_id": b.bill_id,

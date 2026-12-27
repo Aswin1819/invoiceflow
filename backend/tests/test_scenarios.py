@@ -22,8 +22,10 @@ from app.matching import InvoiceLine, three_way_match
 from app.money import adds_up, within_tolerance
 from app.ocr import OcrDocument, Token, group_lines
 
+from .tokens import as_user, key_for
+
 ROOT = Path(__file__).resolve().parents[2]
-CLERK, MANAGER = "ap-clerk", "finance-manager"
+CLERK, MANAGER = "clara", "mona"
 
 PO_SEGAR = {
     "po_number": "PO-T-1",
@@ -64,9 +66,9 @@ class Synth:
         self.replies: dict[str, dict] = {}
         self.docs: dict[str, OcrDocument] = {}
         self.llm = FakeLLMClient(lambda doc: self.replies[doc.tokens[0].text])
-        app = create_app(settings, llm=self.llm)
+        app = create_app(settings, llm=self.llm, key_for=key_for)
         app.state.svc.ocr = self  # stands in for OcrService: sha -> tokens
-        self.client = TestClient(app)
+        self.client = TestClient(app, headers=as_user(CLERK))
         self.n = 0
 
     def ocr(self, image_bytes: bytes, sha256: str) -> OcrDocument | None:
@@ -125,12 +127,12 @@ class Synth:
         return r.json()
 
     def sync(self, *pos: dict) -> dict:
-        r = self.client.post("/api/purchase-orders", json=list(pos))
+        r = self.client.post("/api/purchase-orders", json=list(pos), headers=as_user("adam"))
         assert r.status_code == 200, r.text
         return r.json()
 
-    def act(self, doc: dict, action: str, **body) -> object:
-        return self.client.post(f"/api/documents/{doc['id']}/{action}", json=body)
+    def act(self, doc: dict, action: str, user: str = CLERK, **body) -> object:
+        return self.client.post(f"/api/documents/{doc['id']}/{action}", json=body, headers=as_user(user))
 
 
 @pytest.fixture
@@ -258,7 +260,7 @@ def test_credit_note_is_never_paid_and_exports_as_a_vendor_credit(synth):
     assert doc["status"] == "exception" and doc["match"]["status"] == "credit_note"
     total = next(x for x in doc["fields"] if x["name"] == "total")
     assert total["value"] == "200000" and not total["needs_review"]  # negative print taken as a positive credit
-    ok = synth.act(doc, "approve", reviewer=CLERK)
+    ok = synth.act(doc, "approve", user=CLERK)
     assert ok.status_code == 200, ok.text
     synth.client.post("/api/exports", json={})
     bill = synth.client.get("/mock-erp/bills").json()[0]["payload"]
@@ -318,9 +320,9 @@ def test_foreign_invoice_above_the_limit_waits_for_a_manager(synth):
     synth.sync(PO_SGD)
     doc = synth.upload(*sgd_invoice())
     assert doc["currency"] == "SGD" and doc["status"] == "pending_approval"  # 4,905 SGD = IDR 58.9M > 25M
-    r = synth.act(doc, "approve", reviewer=CLERK)
+    r = synth.act(doc, "approve", user=CLERK)
     assert r.status_code == 403 and "approval limit" in r.json()["detail"]
-    assert synth.act(doc, "approve", reviewer=MANAGER).json()["status"] == "approved"
+    assert synth.act(doc, "approve", user=MANAGER).json()["status"] == "approved"
 
 
 def test_invoice_in_another_currency_than_its_po_is_an_exception(synth):
@@ -334,19 +336,24 @@ def test_only_a_manager_overrides_and_never_on_their_own_edits(synth):
     synth.sync(PO_SEGAR)
     doc = synth.upload(*segar(chicken="62.000"))  # +6.9%: price mismatch
     assert doc["status"] == "exception"
-    r = synth.act(doc, "approve", reviewer=CLERK, override_reason="agreed")
+    r = synth.act(doc, "approve", user=CLERK, override_reason="agreed")
     assert r.status_code == 403
     # The manager edits the invoice, then tries to sign off its exception: not allowed.
-    synth.client.patch(f"/api/documents/{doc['id']}/fields/invoice_date", json={"value": "03 Dec", "reviewer": MANAGER})
-    r = synth.act(doc, "approve", reviewer=MANAGER, override_reason="agreed")
+    synth.client.patch(
+        f"/api/documents/{doc['id']}/fields/invoice_date", json={"value": "03 Dec"}, headers=as_user(MANAGER)
+    )
+    r = synth.act(doc, "approve", user=MANAGER, override_reason="agreed")
     assert r.status_code == 403 and "segregation of duties" in r.json()["detail"]
+    # A second manager, who did not touch it, may.
+    assert synth.act(doc, "approve", user="milan", override_reason="agreed").json()["status"] == "approved"
 
 
-def test_unknown_user_cannot_act(synth):
+def test_an_account_without_an_invoiceflow_role_cannot_act(synth):
     synth.sync(PO_SEGAR)
     doc = synth.upload(*segar(chicken="62.000"))
-    assert synth.act(doc, "reject", reviewer="mallory", reason="x").status_code == 403
-    assert synth.client.get("/api/users").json()["users"][0]["id"] == CLERK
+    assert synth.act(doc, "reject", user="mallory", reason="x").status_code == 403  # no realm role
+    me = synth.client.get("/api/me").json()
+    assert me["id"] == CLERK and me["role"] == "clerk" and me["approval_limit"] == 25_000_000
 
 
 # --- concurrent reviewers ------------------------------------------------------------
@@ -354,12 +361,10 @@ def test_a_save_from_a_stale_screen_is_refused(synth):
     synth.sync(PO_SGD)
     doc = synth.upload(*sgd_invoice())
     seen = doc["version"]  # both reviewers open the invoice
-    assert synth.act(doc, "approve", reviewer=MANAGER, expected_version=seen).status_code == 200
-    r = synth.client.patch(
-        f"/api/documents/{doc['id']}/fields/total", json={"value": "4905", "reviewer": CLERK, "expected_version": seen}
-    )
+    assert synth.act(doc, "approve", user=MANAGER, expected_version=seen).status_code == 200
+    r = synth.client.patch(f"/api/documents/{doc['id']}/fields/total", json={"value": "4905", "expected_version": seen})
     assert r.status_code == 409 and "reload" in r.json()["detail"]
-    r = synth.act(doc, "reject", reviewer=CLERK, reason="dup", expected_version=seen)
+    r = synth.act(doc, "reject", user=CLERK, reason="dup", expected_version=seen)
     assert r.status_code == 409
     assert synth.client.get(f"/api/documents/{doc['id']}").json()["status"] == "approved"
 
@@ -368,9 +373,7 @@ def test_every_human_action_bumps_the_version(synth):
     synth.sync(PO_SEGAR)
     doc = synth.upload(*segar(chicken="62.000"))
     v0 = doc["version"]
-    r = synth.client.patch(
-        f"/api/documents/{doc['id']}/fields/invoice_date", json={"value": "3 Dec", "reviewer": CLERK}
-    )
+    r = synth.client.patch(f"/api/documents/{doc['id']}/fields/invoice_date", json={"value": "3 Dec"})
     assert r.json()["version"] > v0  # only a child row changed, yet the version moved
 
 

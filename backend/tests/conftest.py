@@ -17,6 +17,8 @@ from app.extraction.llm import FakeLLMClient
 from app.main import create_app
 from app.ocr import OcrDocument
 
+from .tokens import as_user, key_for
+
 FIXTURES = Path(__file__).parent / "fixtures"
 CORD = FIXTURES / "raw" / "cord"
 
@@ -124,6 +126,7 @@ def settings(tmp_path: Path) -> Settings:
 def make_client(settings):
     def _make(replies: dict | None = None) -> tuple[TestClient, ScriptedLLM]:
         llm = ScriptedLLM(replies)
-        return TestClient(create_app(settings, llm=llm)), llm
+        # Signed in as the AP clerk unless a test sends other headers (tokens.as_user).
+        return TestClient(create_app(settings, llm=llm, key_for=key_for), headers=as_user("clara")), llm
 
     return _make

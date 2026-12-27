@@ -2,6 +2,7 @@ import "@fontsource-variable/inter";
 import type { Metadata, Viewport } from "next";
 import { AppHeader } from "@/components/app-header";
 import { THEME_SCRIPT } from "@/components/theme-toggle";
+import { AuthGate, SessionProvider } from "@/lib/session";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -31,10 +32,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Skip to content
         </a>
-        <AppHeader />
-        <main id="main" className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-          {children}
-        </main>
+        <SessionProvider>
+          <AppHeader />
+          <main id="main" className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+            <AuthGate>{children}</AuthGate>
+          </main>
+        </SessionProvider>
       </body>
     </html>
   );

@@ -13,8 +13,16 @@ export const STATUSES: Status[] = [
   "rejected",
 ];
 
-export type AppUser = { id: string; name: string; role: "clerk" | "manager"; approval_limit: number | null };
-export type UsersInfo = { base_currency: string; auto_approve_limit: number; users: AppUser[] };
+export type Role = "clerk" | "ap_manager" | "admin";
+/** The signed-in user, as the API read them from the access token (GET /api/me). */
+export type Me = {
+  id: string;
+  name: string;
+  role: Role;
+  approval_limit: number | null;
+  base_currency: string;
+  auto_approve_limit: number;
+};
 
 export type Health = {
   ok: boolean;

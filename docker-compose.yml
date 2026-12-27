@@ -1,4 +1,6 @@
-# InvoiceFlow+: Postgres 5501, API 8101, web 3101 (ports chosen to avoid sibling projects).
+# InvoiceFlow+: Postgres 5501, API 8101, web 3101, Keycloak 8301 (ports chosen to avoid
+# sibling projects). Sign in at http://localhost:3101 with a demo user from
+# deploy/keycloak/realm-invoiceflow.json (clara / mona / milan / adam, password <name>-dev-pw).
 #
 #   python scripts/fetch_data.py && python scripts/derive_pos.py   # once, on the host
 #   docker compose up --build
@@ -19,6 +21,26 @@ services:
       interval: 3s
       retries: 20
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    # Tokens name the browser-facing URL as issuer; the API fetches the keys over the
+    # compose network (hostname-backchannel-dynamic).
+    command: ["start-dev", "--import-realm", "--http-port=8080", "--hostname=http://localhost:8301",
+              "--hostname-backchannel-dynamic=true"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin   # local-only demo credential for the Keycloak console
+      KC_HEALTH_ENABLED: "true"
+      # Cap the JVM: by default it takes 70% of the container's memory.
+      JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx512m"
+    mem_limit: 1g
+    ports: ["127.0.0.1:8301:8080"]
+    volumes: ["./deploy/keycloak:/opt/keycloak/data/import:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      retries: 30
+
   api:
     build: { context: ., dockerfile: backend/Dockerfile }
     environment:
@@ -35,7 +57,9 @@ services:
       INVOICEFLOW_BASE_CURRENCY: ${INVOICEFLOW_BASE_CURRENCY:-IDR}
       INVOICEFLOW_FX: ${INVOICEFLOW_FX:-SGD=12000,USD=16000,EUR=17500}
       INVOICEFLOW_AUTO_APPROVE_LIMIT: ${INVOICEFLOW_AUTO_APPROVE_LIMIT:-25000000}
-      INVOICEFLOW_USERS: ${INVOICEFLOW_USERS:-ap-clerk=clerk,finance-manager=manager}
+      INVOICEFLOW_OIDC_ISSUER: http://localhost:8301/realms/invoiceflow
+      INVOICEFLOW_OIDC_JWKS_URL: http://keycloak:8080/realms/invoiceflow/protocol/openid-connect/certs
+      INVOICEFLOW_OIDC_AUDIENCE: invoiceflow-api
       INVOICEFLOW_APPROVAL_LIMITS: ${INVOICEFLOW_APPROVAL_LIMITS:-clerk=25000000}
       INVOICEFLOW_OCR: ${INVOICEFLOW_OCR:-auto}
     # INVOICEFLOW_HOST_DATA overrides the host folder (for example when ./data is a link to
@@ -44,6 +68,7 @@ services:
     ports: ["8101:8101"]
     depends_on:
       db: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8101/api/health', timeout=3)"]
       interval: 5s
@@ -52,7 +77,9 @@ services:
   web:
     build:
       context: web
-      args: { NEXT_PUBLIC_API_URL: "http://localhost:8101" }  # the browser calls the API directly
+      args:  # the browser calls the API and Keycloak directly
+        NEXT_PUBLIC_API_URL: "http://localhost:8101"
+        NEXT_PUBLIC_OIDC_ISSUER: "http://localhost:8301/realms/invoiceflow"
     ports: ["3101:3101"]
     depends_on:
       api: { condition: service_healthy }

@@ -10,7 +10,9 @@ export function formatMoney(value: number | null | undefined, currency = "IDR"):
     return new Intl.NumberFormat(locale, {
       style: "currency",
       currency,
-      maximumFractionDigits: currency === "IDR" ? 0 : 2,
+      // Rupiah is shown without its (unused) cents; other currencies keep their ISO
+      // decimals, so a Kuwaiti dinar amount shows all three (KWD 1.255).
+      ...(currency === "IDR" ? { maximumFractionDigits: 0 } : {}),
     }).format(value);
   } catch {
     // Unknown currency code: fall back to a plain number.

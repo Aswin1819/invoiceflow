@@ -12,7 +12,7 @@ export type Highlight = {
 };
 
 type Props = {
-  src: string;
+  src: string | null; // an object URL (the API serves images only with an access token); null while loading
   // Pixel size reported by the backend; used until the image loads and its natural size is known.
   width: number;
   height: number;
@@ -37,14 +37,23 @@ export default function ReceiptViewer({ src, width, height, highlights, activeKe
 
   return (
     <div className="relative overflow-hidden rounded-lg border bg-muted">
-      {/* Plain <img>: the image is served by the API host. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt="Receipt image with the source of each extracted value outlined"
-        className="block h-auto w-full"
-        onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-      />
+      {src ? (
+        // Plain <img>: the source is an object URL fetched with the access token.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt="Receipt image with the source of each extracted value outlined"
+          className="block h-auto w-full"
+          onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+        />
+      ) : (
+        <div
+          role="img"
+          aria-label="Loading the receipt image"
+          className="w-full animate-pulse bg-muted motion-reduce:animate-none"
+          style={{ aspectRatio: `${width || 3} / ${height || 4}` }}
+        />
+      )}
       {highlights.map((hl) => {
         const [x0, y0, x1, y1] = hl.bbox;
         const active = activeKey === hl.key;

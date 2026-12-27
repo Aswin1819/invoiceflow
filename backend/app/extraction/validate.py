@@ -187,13 +187,15 @@ def check(
     currency = fields["currency"].value or default_currency
 
     def amount(raw: str | None) -> float | None:
-        v = parse_amount(raw)
+        v = parse_amount(raw, currency)
         return abs(v) if credit and v is not None else v  # a credit note may print "-200.000"
 
     for name in HEADER_FIELDS:
         ev = getattr(extraction, name)
         source = doc.region(ev.source_token_ids) if doc else None
-        f = CheckedField(name=name, value=fmt(amount(ev.value)), raw=ev.value, confidence=ev.confidence, source=source)
+        f = CheckedField(
+            name=name, value=fmt(amount(ev.value), currency), raw=ev.value, confidence=ev.confidence, source=source
+        )
         word = (ev.value or "").strip().lower()
         if word in ZERO_WORDS:
             # "Tax: exempt" is a printed zero. Grounded when the cited text shows the word.
@@ -249,7 +251,7 @@ def check(
 def reconcile(fields: dict[str, CheckedField], lines: list[CheckedLine], currency: str | None = None) -> None:
     """Arithmetic cross-checks. Pure function of the current values, so it is safe
     to call again whenever a reviewer changes a number."""
-    v = {k: parse_amount(fields[k].value) for k in HEADER_FIELDS}
+    v = {k: parse_amount(fields[k].value, currency) for k in HEADER_FIELDS}
 
     def close(a: float | None, b: float | None) -> bool:
         return adds_up(a, b, currency)

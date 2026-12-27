@@ -14,10 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Alert, EmptyState, ErrorAlert, Skeleton, Spinner } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
-import { ApiError, api, apiUrl } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { DocumentDetail, LineItemPatch } from "@/lib/types";
-import { useCurrentUser } from "@/lib/user";
+import { useSession } from "@/lib/session";
+import { useAuthedImage } from "@/lib/use-authed-image";
 
 // Once a document leaves the review states, edits and decisions are locked.
 const FINAL_STATUSES = ["approved", "exported", "rejected"];
@@ -35,7 +36,8 @@ export default function DocumentPage() {
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const activeKey = hovered ?? selected;
-  const user = useCurrentUser();
+  const { me } = useSession();
+  const imageSrc = useAuthedImage(doc ? doc.image_url : null);
 
   const load = useCallback(() => {
     api
@@ -180,7 +182,7 @@ export default function DocumentPage() {
       {doc.status === "pending_approval" && (
         <Alert tone="info" title="Waiting for a finance manager">
           The data is clean and matches the purchase order, but the amount is above the limit for automatic approval.{" "}
-          {user === "ap-clerk" ? "Switch to the finance manager (top right) to approve it." : ""}
+          {me?.role === "clerk" ? "A finance manager must approve it." : ""}
         </Alert>
       )}
 
@@ -213,7 +215,7 @@ export default function DocumentPage() {
         <Card className="lg:sticky lg:top-24">
           <CardBody className="space-y-3 p-4">
             <ReceiptViewer
-              src={apiUrl(doc.image_url)}
+              src={imageSrc}
               width={doc.width}
               height={doc.height}
               highlights={highlights}

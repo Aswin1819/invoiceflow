@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "./theme-toggle";
-import { UserSwitcher } from "./user-switcher";
+import { AccountMenu } from "./account-menu";
 
 const LINKS = [
   { href: "/", label: "Dashboard" },
@@ -65,7 +65,7 @@ export function AppHeader() {
           {nav()}
         </nav>
         <div className="ml-auto flex items-center gap-1">
-          <UserSwitcher />
+          <AccountMenu />
           <ThemeToggle />
           <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Trigger asChild>

@@ -29,7 +29,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from make_scenarios import build  # noqa: E402
 
 INVOICES = ROOT / "scenarios" / "invoices"
-CLERK, MANAGER = "ap-clerk", "finance-manager"
+CLERK, MANAGER, ADMIN = "clara", "mona", "adam"  # demo users in deploy/keycloak/realm-invoiceflow.json
+REALM_FILE = ROOT / "deploy" / "keycloak" / "realm-invoiceflow.json"
 
 
 @dataclass
@@ -43,9 +44,26 @@ class Step:
     detail: dict = field(default_factory=dict)
 
 
+def sign_in(idp: str, username: str) -> str:
+    """An access token for a demo user, from Keycloak or the dev IdP. Uses the dev-only
+    `invoiceflow-cli` client (password grant), so a script needs no browser. The demo
+    passwords are read from the realm file, where they are already public."""
+    realm = json.loads(REALM_FILE.read_text("utf-8"))
+    user = next(u for u in realm["users"] if u["username"] == username)
+    password = next(c["value"] for c in user["credentials"] if c["type"] == "password")
+    r = httpx.post(
+        f"{idp.rstrip('/')}/protocol/openid-connect/token",
+        data={"grant_type": "password", "client_id": "invoiceflow-cli", "username": username, "password": password},
+        timeout=30,
+    )
+    r.raise_for_status()
+    return r.json()["access_token"]
+
+
 class Run:
-    def __init__(self, api: str):
-        self.http = httpx.Client(base_url=api, timeout=600)
+    def __init__(self, api: str, idp: str):
+        self.auth = {u: {"Authorization": f"Bearer {sign_in(idp, u)}"} for u in (CLERK, MANAGER, ADMIN)}
+        self.http = httpx.Client(base_url=api, timeout=600, headers=self.auth[CLERK])
         self.steps: list[Step] = []
         self.truth = {inv.file: inv for inv, _ in build()[0]}
         self.docs: dict[str, dict] = {}
@@ -75,9 +93,13 @@ class Run:
         self.docs[name] = d
         return d
 
-    def post(self, name: str, action: str, body: dict) -> httpx.Response:
+    def post(self, name: str, action: str, body: dict, user: str = CLERK) -> httpx.Response:
         d = self.docs[name]
-        return self.http.post(f"/api/documents/{d['id']}/{action}", json={**body, "expected_version": d["version"]})
+        return self.http.post(
+            f"/api/documents/{d['id']}/{action}",
+            json={**body, "expected_version": d["version"]},
+            headers=self.auth[user],
+        )
 
     @staticmethod
     def summary(d: dict) -> str:
@@ -96,7 +118,7 @@ class Run:
         d = self.doc(name)
         return self.summary(d), d["status"] in statuses, {"id": d["id"], "issues": d["match"]["issues"]}
 
-    def fix_flagged(self, name: str, reviewer: str = CLERK) -> list[str]:
+    def fix_flagged(self, name: str) -> list[str]:
         """What the clerk does on the review screen: compare each flagged value with
         the paper and type the right one. The paper here is the generator's data."""
         inv, changes = self.truth[name], []
@@ -115,14 +137,14 @@ class Run:
         for f in d["fields"]:
             if f["needs_review"] and f["name"] in truth:
                 v = truth[f["name"]]
-                self._patch(name, f"fields/{f['name']}", {"value": None if v is None else str(v), "reviewer": reviewer})
+                self._patch(name, f"fields/{f['name']}", {"value": None if v is None else str(v)})
                 changes.append(f"{f['name']}: {f['value']!r} -> {v!r}")
         d = self.doc(name)
         for li in d["line_items"]:
             if li["needs_review"] and li["idx"] < len(inv.lines):
                 t = inv.lines[li["idx"]]
                 body = {"description": t.description, "quantity": t.qty, "unit_price": t.price, "amount": t.amount}
-                self._patch(name, f"line-items/{li['idx']}", {**body, "reviewer": reviewer})
+                self._patch(name, f"line-items/{li['idx']}", body)
                 changes.append(
                     f"line {li['idx'] + 1}: {li['description']!r} {li['amount']} -> {t.description!r} {t.amount}"
                 )
@@ -149,7 +171,9 @@ class Run:
         self.step("month end", "export approved invoices to the ERP", "bills plus one vendor credit", self._export)
 
     def _sync(self, pos: list[dict]):
-        r = self.http.post("/api/purchase-orders", json=pos).json()
+        suppliers = json.loads((ROOT / "scenarios" / "suppliers.json").read_text("utf-8"))
+        self.http.post("/api/suppliers", json=suppliers, headers=self.auth[ADMIN]).raise_for_status()
+        r = self.http.post("/api/purchase-orders", json=pos, headers=self.auth[ADMIN]).json()
         return f"{r['created']} created, {r['updated']} updated", r["created"] + r["updated"] == len(pos), r
 
     def s1(self):
@@ -176,12 +200,12 @@ class Run:
         )
 
         def clerk_override():
-            r = self.post(n, "approve", {"reviewer": CLERK, "override_reason": "price agreed by phone"})
+            r = self.post(n, "approve", {"override_reason": "price agreed by phone"}, CLERK)
             return f"HTTP {r.status_code}: {r.json().get('detail')}", r.status_code == 403, {}
 
         def manager_override():
             reason = "Purchasing confirmed: supplier will send a credit note for the 4,000/kg difference"
-            r = self.post(n, "approve", {"reviewer": MANAGER, "override_reason": reason})
+            r = self.post(n, "approve", {"override_reason": reason}, MANAGER)
             self.docs[n] = r.json() if r.status_code == 200 else self.docs[n]
             return f"HTTP {r.status_code}: {self.docs[n]['status']}", r.status_code == 200, {}
 
@@ -209,7 +233,7 @@ class Run:
             r = self.post(
                 "s3a-kemasan-partial.png",
                 "reject",
-                {"reviewer": CLERK, "reason": "only 300 boxes received; asked supplier for a corrected invoice"},
+                {"reason": "only 300 boxes received; asked supplier for a corrected invoice"},
             )
             return f"HTTP {r.status_code}: {r.json()['status']}", r.json()["status"] == "rejected", {}
 
@@ -234,7 +258,7 @@ class Run:
         ]
 
         def late_gr():
-            r = self.http.post("/api/purchase-orders", json=late).json()
+            r = self.http.post("/api/purchase-orders", json=late, headers=self.auth[ADMIN]).json()
             st, ok, _ = self.expect_status("s3c-kemasan-rest.png", "approved")
             return f"rechecked {r['rechecked']}; {st}", ok, r
 
@@ -258,7 +282,7 @@ class Run:
         )
 
         def reject():
-            r = self.post("s4b-bersih-resent.png", "reject", {"reviewer": CLERK, "reason": "duplicate of INV-0912"})
+            r = self.post("s4b-bersih-resent.png", "reject", {"reason": "duplicate of INV-0912"}, CLERK)
             return f"HTTP {r.status_code}: {r.json()['status']}", r.json()["status"] == "rejected", {}
 
         self.step(S, "clerk rejects the duplicate", "rejected", reject)
@@ -283,11 +307,11 @@ class Run:
         stale = self.docs[n]["version"]
 
         def clerk():
-            r = self.post(n, "approve", {"reviewer": CLERK})
+            r = self.post(n, "approve", {}, CLERK)
             return f"HTTP {r.status_code}: {r.json().get('detail')}", r.status_code == 403, {}
 
         def manager():
-            r = self.post(n, "approve", {"reviewer": MANAGER})
+            r = self.post(n, "approve", {}, MANAGER)
             self.docs[n] = r.json() if r.status_code == 200 else self.docs[n]
             return f"HTTP {r.status_code}: {self.docs[n]['status']}", r.status_code == 200, {}
 
@@ -295,7 +319,7 @@ class Run:
             d = self.docs[n]
             r = self.http.patch(
                 f"/api/documents/{d['id']}/fields/invoice_date",
-                json={"value": "07 Dec 2026", "reviewer": CLERK, "expected_version": stale},
+                json={"value": "07 Dec 2026", "expected_version": stale},
             )
             return f"HTTP {r.status_code}: {r.json().get('detail')}", r.status_code == 409, {}
 
@@ -331,7 +355,7 @@ class Run:
         )
 
         def approve():
-            r = self.post(n, "approve", {"reviewer": CLERK})
+            r = self.post(n, "approve", {}, CLERK)
             self.docs[n] = r.json() if r.status_code == 200 else self.docs[n]
             return f"HTTP {r.status_code}: {self.docs[n]['status']}", r.status_code == 200, {}
 
@@ -368,9 +392,10 @@ class Run:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", default="http://localhost:8101")
+    ap.add_argument("--idp", default="http://localhost:8301/realms/invoiceflow", help="OIDC issuer URL")
     ap.add_argument("--out", type=Path, default=ROOT / "scenarios" / "results" / "run.json")
     args = ap.parse_args()
-    run = Run(args.api)
+    run = Run(args.api, args.idp)
     health = run.http.get("/api/health").json()
     run.run()
     stats = run.http.get("/api/stats").json()

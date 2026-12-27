@@ -26,8 +26,8 @@ def test_reopened_auto_approval_no_longer_counts_as_straight_through(make_client
     assert client.get("/api/stats").json()["straight_through_rate"] == 1.0
 
     # A human edit re-opens it: it is no longer a no-touch approval.
-    client.patch(f"/api/documents/{doc['id']}/line-items/0", json={"description": "renamed", "reviewer": "ap-clerk"})
-    client.post(f"/api/documents/{doc['id']}/reject", json={"reviewer": "ap-clerk", "reason": "test"})
+    client.patch(f"/api/documents/{doc['id']}/line-items/0", json={"description": "renamed"})
+    client.post(f"/api/documents/{doc['id']}/reject", json={"reason": "test"})
     assert client.get("/api/stats").json()["straight_through_rate"] == 0.0
 
 
@@ -48,7 +48,7 @@ def test_non_finite_numbers_are_not_amounts():
 def test_unparseable_line_edit_is_refused(make_client):
     client, _ = make_client()
     doc = ingest(client, "cord-test-091")
-    r = client.patch(f"/api/documents/{doc['id']}/line-items/0", json={"quantity": "lots", "reviewer": "ap-clerk"})
+    r = client.patch(f"/api/documents/{doc['id']}/line-items/0", json={"quantity": "lots"})
     assert r.status_code == 400
 
 

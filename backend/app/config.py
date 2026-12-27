@@ -67,12 +67,25 @@ def _parse_pairs(raw: str, what: str) -> dict[str, str]:
     return out
 
 
+# Realm roles, weakest first. Each role can do everything the roles before it can.
+ROLES = ("clerk", "ap_manager", "admin")
+
+
 @dataclass(frozen=True)
 class User:
-    id: str
+    """The person acting, as proven by their access token (see app/auth.py)."""
+
+    id: str  # the identity provider's username; recorded on corrections and approvals
     name: str
-    role: str  # "clerk" | "manager"
+    role: str  # the strongest of ROLES the token carries
     approval_limit: float | None  # in the base currency; None = no limit
+
+    def has(self, role: str) -> bool:
+        return ROLES.index(self.role) >= ROLES.index(role)
+
+    @property
+    def is_manager(self) -> bool:
+        return self.has("ap_manager")
 
 
 @dataclass(frozen=True)
@@ -118,10 +131,16 @@ class Settings:
     )
     # A matched, clean invoice above this (base currency) still waits for a manager.
     auto_approve_limit: float = field(default_factory=lambda: float(_env("INVOICEFLOW_AUTO_APPROVE_LIMIT", "25000000")))
-    # Who may act, as id=role pairs, and each role's approval limit (base currency).
-    # A role with no limit listed may approve any amount. There is no login: the API
-    # trusts the reviewer id it is sent (see DECISIONS.md D21).
-    users_raw: str = field(default_factory=lambda: _env("INVOICEFLOW_USERS", "ap-clerk=clerk,finance-manager=manager"))
+    # Sign-in (DECISIONS.md D27). Tokens come from an OIDC provider: Keycloak in
+    # docker compose, the dev IdP without Docker, the customer's Okta or Entra ID in
+    # production. The issuer is the browser-facing URL the tokens name; the JWKS URL
+    # may differ when the API reaches the provider over another network.
+    oidc_issuer: str = field(
+        default_factory=lambda: _env("INVOICEFLOW_OIDC_ISSUER", "http://localhost:8301/realms/invoiceflow")
+    )
+    oidc_jwks_url: str = field(default_factory=lambda: _env("INVOICEFLOW_OIDC_JWKS_URL", ""))
+    oidc_audience: str = field(default_factory=lambda: _env("INVOICEFLOW_OIDC_AUDIENCE", "invoiceflow-api"))
+    # Each role's approval limit (base currency). A role not listed may approve any amount.
     approval_limits: dict[str, float] = field(
         default_factory=lambda: {
             k: float(v)
@@ -147,14 +166,6 @@ class Settings:
         from .extraction.validate import Thresholds
 
         return Thresholds(self.review_threshold, self.field_thresholds)
-
-    @property
-    def users(self) -> dict[str, User]:
-        names = {"clerk": "AP clerk", "manager": "Finance manager"}
-        return {
-            uid: User(uid, names.get(role, role.title()), role, self.approval_limits.get(role))
-            for uid, role in _parse_pairs(self.users_raw, "INVOICEFLOW_USERS").items()
-        }
 
     def to_base(self, amount: float, currency: str | None) -> float | None:
         """Amount in the base currency, or None when there is no rate (treated as

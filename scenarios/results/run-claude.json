@@ -33,16 +33,16 @@
    "scenario": "S1 clean match",
    "action": "upload Kopi Gunung Mas invoice",
    "expected": "approved (auto)",
-   "actual": "approved; match matched; read in 10s",
+   "actual": "approved; match matched; read in 12s",
    "ok": true,
-   "seconds": 15.4,
+   "seconds": 20.5,
    "detail": {}
   },
   {
    "scenario": "S2 price mismatch",
    "action": "upload Segar Pangan invoice (chicken +6.9%, shallots +1.0%)",
    "expected": "exception: chicken price_mismatch, shallots ok",
-   "actual": "exception; match mismatch; read in 12s; lines {'Chicken breast, fresh': 'price_mismatch', 'Shallots': 'ok', 'Red chilli': 'ok', 'Tomatoes': 'ok'}",
+   "actual": "exception; match mismatch; read in 11s; lines {'Chicken breast, fresh': 'price_mismatch', 'Shallots': 'ok', 'Red chilli': 'ok', 'Tomatoes': 'ok'}",
    "ok": true,
    "seconds": 0.0,
    "detail": {
@@ -66,7 +66,7 @@
    "expected": "approved",
    "actual": "HTTP 200: approved",
    "ok": true,
-   "seconds": 0.0,
+   "seconds": 0.1,
    "detail": {}
   },
   {
@@ -96,7 +96,7 @@
    "scenario": "S3 partial delivery",
    "action": "upload corrected invoice for the 300 boxes",
    "expected": "approved (auto)",
-   "actual": "approved; match matched; read in 9s",
+   "actual": "approved; match matched; read in 10s",
    "ok": true,
    "seconds": 0.0,
    "detail": {
@@ -108,7 +108,7 @@
    "scenario": "S3 partial delivery",
    "action": "upload invoice for the other 200 boxes before they arrive",
    "expected": "exception: 300 already billed",
-   "actual": "exception; match mismatch; read in 8s",
+   "actual": "exception; match mismatch; read in 9s",
    "ok": true,
    "seconds": 0.0,
    "detail": {
@@ -122,7 +122,7 @@
    "scenario": "S3 partial delivery",
    "action": "ERP sync posts the second goods receipt (200 more boxes)",
    "expected": "re-checked and approved",
-   "actual": "rechecked [5]; approved; match matched; read in 8s",
+   "actual": "rechecked [5]; approved; match matched; read in 9s",
    "ok": true,
    "seconds": 0.0,
    "detail": {
@@ -149,7 +149,7 @@
    "scenario": "S4 duplicates",
    "action": "same bill re-sent two weeks later as INV-0927",
    "expected": "duplicate",
-   "actual": "duplicate; match mismatch; read in 11s; duplicate of #6",
+   "actual": "duplicate; match mismatch; read in 12s; duplicate of #6",
    "ok": true,
    "seconds": 0.0,
    "detail": {
@@ -174,7 +174,7 @@
    "scenario": "S4 duplicates",
    "action": "Sumber Es also sends an INV-0912",
    "expected": "approved, not a duplicate",
-   "actual": "approved; match matched; read in 11s; note: #6 has the same invoice number from a different supplier: not a duplicate",
+   "actual": "approved; match matched; read in 10s; note: #6 has the same invoice number from a different supplier: not a duplicate",
    "ok": true,
    "seconds": 0.0,
    "detail": {
@@ -186,7 +186,7 @@
    "scenario": "S5 foreign currency",
    "action": "upload Lumen SGD invoice with GST (about IDR 58.9M)",
    "expected": "pending_approval",
-   "actual": "pending_approval; match matched; read in 9s",
+   "actual": "pending_approval; match matched; read in 11s",
    "ok": true,
    "seconds": 0.0,
    "detail": {
@@ -216,7 +216,7 @@
    "scenario": "S5 foreign currency",
    "action": "clerk saves an edit from the screen opened before the approval",
    "expected": "409: reload",
-   "actual": "HTTP 409: invoice #9 was changed by someone else since you opened it (version 5, yours 4); reload it and check again",
+   "actual": "HTTP 409: invoice #9 was changed by someone else since you opened it (version 6, yours 5); reload it and check again",
    "ok": true,
    "seconds": 0.0,
    "detail": {}
@@ -225,7 +225,7 @@
    "scenario": "S6 phone photo",
    "action": "upload a dim, tilted, blurred phone photo",
    "expected": "needs_review (flagged values)",
-   "actual": "needs_review; match matched; read in 12s; flagged: subtotal, line 1, line 2, line 3, line 4",
+   "actual": "needs_review; match matched; read in 11s; flagged: subtotal, line 1, line 2, line 3, line 4",
    "ok": true,
    "seconds": 0.0,
    "detail": {
@@ -237,7 +237,7 @@
    "scenario": "S6 phone photo",
    "action": "clerk corrects the flagged values from the paper",
    "expected": "approved",
-   "actual": "5 corrections -> approved; match matched; read in 12s",
+   "actual": "5 corrections -> approved; match matched; read in 11s",
    "ok": true,
    "seconds": 0.2,
    "detail": {
@@ -246,7 +246,7 @@
      "line 1: 'Carrots' 480000.0 -> 'Carrots' 480000",
      "line 2: 'Cabbage' 240000.0 -> 'Cabbage' 240000",
      "line 3: 'Spring onion' 280000.0 -> 'Spring onion' 280000",
-     "line 4: 'Garlic peeled' 520.0 -> 'Garlic, peeled' 520000"
+     "line 4: 'Garlic, peeled' 520.0 -> 'Garlic, peeled' 520000"
     ]
    }
   },
@@ -254,7 +254,7 @@
    "scenario": "S7 credit note",
    "action": "upload Segar Pangan credit note for the chicken price",
    "expected": "exception: credit note, not paid",
-   "actual": "exception; match credit_note; read in 9s",
+   "actual": "exception; match credit_note; read in 11s",
    "ok": true,
    "seconds": 0.0,
    "detail": {
@@ -277,7 +277,7 @@
    "scenario": "S8 multi-page PDF, no PO",
    "action": "upload a 2-page scanned PDF with 26 lines and no PO number",
    "expected": "PO found by its lines; approved",
-   "actual": "approved; match matched; read in 21s; PO PO-NR-2026-0108 (['auto-matched by line items (score 1.00)']); 26 lines",
+   "actual": "approved; match matched; read in 23s; PO PO-NR-2026-0108 (['auto-matched by line items (score 1.00)']); 26 lines",
    "ok": true,
    "seconds": 0.0,
    "detail": {}
@@ -288,7 +288,7 @@
    "expected": "bills plus one vendor credit",
    "actual": "batch 1: 10 documents; ERP has 9 bills, 1 vendor credit(s)",
    "ok": true,
-   "seconds": 0.1,
+   "seconds": 0.2,
    "detail": {
     "bills": [
      [

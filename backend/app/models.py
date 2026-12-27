@@ -119,6 +119,17 @@ class PurchaseOrder(Base):
     scenario: Mapped[str] = mapped_column(String(32), default="")  # injected discrepancy, for evaluation
 
 
+class Supplier(Base):
+    """The supplier master, synced from the ERP (POST /api/suppliers): one row per
+    supplier with every name it prints. See app/suppliers.py."""
+
+    __tablename__ = "suppliers"
+
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)  # the ERP's vendor id
+    name: Mapped[str] = mapped_column(String(255))
+    aliases: Mapped[list] = mapped_column(JSON, default=list)  # trading names, old names, abbreviations
+
+
 class Correction(Base):
     __tablename__ = "corrections"
 

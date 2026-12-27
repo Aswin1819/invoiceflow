@@ -10,6 +10,7 @@ from PIL import Image
 from app.extraction.llm import ExtractionError, LLMResult, ReplayClient
 
 from .conftest import load_doc, oracle_reply
+from .tokens import as_user
 
 
 def ingest(client, sample_id, po=None):
@@ -51,7 +52,7 @@ def test_same_file_twice_is_flagged_duplicate(make_client):
     second = ingest(client, "cord-test-034")
     assert second["status"] == "duplicate" and second["duplicate"]["duplicate_of"] == first["id"]
     assert [d["id"] for d in client.get("/api/review-queue").json()] == [second["id"]]
-    r = client.post(f"/api/documents/{second['id']}/approve", json={"reviewer": "ap-clerk"})
+    r = client.post(f"/api/documents/{second['id']}/approve", json={})
     assert r.status_code == 409
 
 
@@ -63,13 +64,13 @@ def test_low_confidence_goes_to_review_then_correction_releases_it(make_client):
     assert doc["status"] == "needs_review"
     assert [d["id"] for d in client.get("/api/review-queue").json()] == [doc["id"]]
 
-    r = client.patch(f"/api/documents/{doc['id']}/fields/total", json={"value": "93.500", "reviewer": "ap-clerk"})
+    r = client.patch(f"/api/documents/{doc['id']}/fields/total", json={"value": "93.500"})
     doc = r.json()
     total = next(f for f in doc["fields"] if f["name"] == "total")
     assert total["corrected"] and total["original_value"] == "39500" and total["value"] == "93500"
     assert doc["status"] == "approved"  # nothing else needed review, match is clean
     corr = client.get("/api/corrections").json()
-    assert corr[0]["field"] == "total" and corr[0]["reviewer"] == "ap-clerk"
+    assert corr[0]["field"] == "total" and corr[0]["reviewer"] == "clara"
 
 
 def test_price_mismatch_is_an_exception_needing_override(make_client):
@@ -78,8 +79,8 @@ def test_price_mismatch_is_an_exception_needing_override(make_client):
     assert doc["status"] == "exception", doc["match"]
     assert any(l["status"] == "price_mismatch" for l in doc["match"]["lines"])
     url = f"/api/documents/{doc['id']}/approve"
-    assert client.post(url, json={"reviewer": "finance-manager"}).status_code == 409
-    ok = client.post(url, json={"reviewer": "finance-manager", "override_reason": "vendor confirmed new price"})
+    assert client.post(url, json={}, headers=as_user("mona")).status_code == 409
+    ok = client.post(url, json={"override_reason": "vendor confirmed new price"}, headers=as_user("mona"))
     assert ok.json()["status"] == "approved" and ok.json()["match"]["status"] == "mismatch"
 
 
@@ -99,9 +100,7 @@ def test_line_item_correction_is_logged(make_client):
     client, _ = make_client({"cord-test-034": reply})
     doc = ingest(client, "cord-test-034")
     assert doc["status"] == "needs_review"
-    doc = client.patch(
-        f"/api/documents/{doc['id']}/line-items/1", json={"amount": "10.000", "reviewer": "ap-clerk"}
-    ).json()
+    doc = client.patch(f"/api/documents/{doc['id']}/line-items/1", json={"amount": "10.000"}).json()
     assert doc["line_items"][1]["amount"] == 10000 and doc["line_items"][1]["corrected"]
     assert client.get("/api/corrections").json()[0]["field"] == "line_items[1].amount"
 
@@ -134,7 +133,7 @@ def test_upload_rejects_non_images(make_client):
 def test_reject_and_cannot_edit_after(make_client):
     client, _ = make_client()
     doc = ingest(client, "cord-test-091")
-    client.post(f"/api/documents/{doc['id']}/reject", json={"reviewer": "ap-clerk", "reason": "personal expense"})
+    client.post(f"/api/documents/{doc['id']}/reject", json={"reason": "personal expense"})
     r = client.patch(f"/api/documents/{doc['id']}/fields/total", json={"value": "1"})
     assert r.status_code == 409
 

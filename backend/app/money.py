@@ -3,7 +3,8 @@
 This looks trivial and is where a lot of real AP automation bugs live: the same
 string "25.000" means twenty-five thousand in Indonesia and twenty-five in the US.
 CORD receipts are Indonesian, so a separator followed by exactly three digits is
-treated as a thousands separator.
+treated as a thousands separator, except for the currencies priced in thousandths
+(Kuwaiti dinar and friends), where "KWD 1.250" is one dinar and 250 fils.
 """
 
 from __future__ import annotations
@@ -13,8 +14,18 @@ import re
 
 _NUM = re.compile(r"-?\d[\d.,]*")
 
+# ISO 4217 currencies with three decimal places (1 dinar = 1000 fils / millimes).
+THREE_DECIMAL = {"BHD", "JOD", "KWD", "LYD", "OMR", "TND"}
+ZERO_DECIMAL = {"IDR", "JPY", "KRW", "VND"}
 
-def parse_amount(text: str | int | float | None) -> float | None:
+
+def decimals(currency: str | None) -> int:
+    """Decimal places the currency is priced in: 0 (rupiah, yen), 3 (dinar), else 2."""
+    cur = (currency or "").upper()
+    return 0 if cur in ZERO_DECIMAL else 3 if cur in THREE_DECIMAL else 2
+
+
+def parse_amount(text: str | int | float | None, currency: str | None = None) -> float | None:
     """Return the first number in `text`, or None.
 
     >>> parse_amount("Rp 1.591.600")
@@ -23,6 +34,10 @@ def parse_amount(text: str | int | float | None) -> float | None:
     25000.5
     >>> parse_amount("12,5")
     12.5
+    >>> parse_amount("KWD 1.250", "KWD")
+    1.25
+    >>> parse_amount("1,250.500", "KWD")
+    1250.5
     """
     if text is None:
         return None
@@ -42,7 +57,13 @@ def parse_amount(text: str | int | float | None) -> float | None:
     else:
         last = seps[-1]
         tail = len(s) - last - 1
-        if tail == 3 or (len(seps) > 1 and s[last] == s[seps[-2]]):
+        # In a three-decimal currency, a last separator that differs from the ones
+        # before it (or stands alone) is the decimal point, even with three digits after.
+        lone = len(seps) == 1 or s[last] != s[seps[-2]]
+        if decimals(currency) == 3 and tail == 3 and lone:
+            whole = re.sub(r"[.,]", "", s[:last])
+            val = float(f"{whole or 0}.{s[last + 1 :]}")
+        elif tail == 3 or (len(seps) > 1 and s[last] == s[seps[-2]]):
             # every separator is a thousands separator: "1.591.600", "25,000"
             val = float(re.sub(r"[.,]", "", s))
         else:
@@ -66,11 +87,15 @@ def parse_quantity(text: str | int | float | None) -> float | None:
     return float(m.group(0).replace(",", "."))
 
 
-def fmt(value: float | None) -> str | None:
-    """Canonical string form used for field values and comparisons: '45500' or '12.5'."""
+def fmt(value: float | None, currency: str | None = None) -> str | None:
+    """Canonical string form used for field values and comparisons: '45500', '12.5' or
+    '1.255' (a dinar amount keeps its fils). Rounded to the currency's decimals; with no
+    currency, to at most three, so nothing priced in thousandths is cut."""
     if value is None:
         return None
-    return str(int(value)) if float(value).is_integer() else f"{value:.2f}".rstrip("0").rstrip(".")
+    places = decimals(currency) if currency else 3
+    value = round(float(value), places)
+    return str(int(value)) if value.is_integer() else f"{value:.{places}f}".rstrip("0").rstrip(".")
 
 
 def close(a: float | None, b: float | None, rel: float = 0.01, abs_: float = 1.0) -> bool:
@@ -81,10 +106,10 @@ def close(a: float | None, b: float | None, rel: float = 0.01, abs_: float = 1.0
 
 # --- currency-aware tolerances ------------------------------------------------
 # The smallest unit each currency is priced in. Rupiah and yen have no cents.
-MINOR_UNIT = {"IDR": 1.0, "JPY": 1.0, "KRW": 1.0, "VND": 1.0}
+MINOR_UNIT = {"IDR": 1.0, "JPY": 1.0, "KRW": 1.0, "VND": 1.0, **{c: 0.001 for c in THREE_DECIMAL}}
 # How far printed totals may drift from the sum of their parts through rounding:
 # rupiah totals are often rounded to the nearest 100, cent currencies by a few cents.
-ROUNDING_SLACK = {"IDR": 100.0, "JPY": 1.0, "KRW": 10.0, "VND": 100.0}
+ROUNDING_SLACK = {"IDR": 100.0, "JPY": 1.0, "KRW": 10.0, "VND": 100.0, **{c: 0.005 for c in THREE_DECIMAL}}
 ARITH_REL = 0.001  # 0.1%: the most rounding seen on the 100 CORD receipts is 0.03%
 
 
